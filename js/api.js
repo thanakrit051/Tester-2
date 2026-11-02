@@ -225,8 +225,26 @@ export const queue = {
   /** งานที่ลองส่งซ้ำหลายรอบแล้วยังไม่ผ่าน — เอาไปแสดงในหน้าตรวจสภาพ */
   stuck(min = 3) { return this.all().filter(o => (o.tries || 0) >= min); },
 
-  clear() { this.set([]); }
+  clear() { this.set([]); },
+
+  /** เลขรอบล่าสุดของงานที่ชีตยืนยันแล้ว — คำสั่งอ่านจำเลขนี้ไว้ตอนออกไป (ดู withPending ใน state.js) */
+  get ackMark() { return ackSeq; },
+
+  /** งานที่ชีตยืนยันหลังเลขนี้ เรียงตามลำดับที่เขียน */
+  ackedSince(mark) { return acked.filter(a => a.seq > mark).map(a => a.job); }
 };
+
+/* งานที่เพิ่งออกจากคิว — ใช้กับคำสั่งอ่านที่ออกไปก่อนงานนั้นถึงชีต แล้วกลับมาทีหลัง
+ * เก็บแค่พอครอบคำสั่งอ่านที่ยังค้างได้ (Apps Script ทำงานต่อคำสั่งได้ไม่เกิน 6 นาที) */
+const ACK_KEEP = 6 * 60_000;
+let acked = [];
+let ackSeq = 0;
+
+function remember(jobs) {
+  const now = Date.now();
+  acked = acked.filter(a => now - a.at < ACK_KEEP);
+  for (const job of jobs) acked.push({ seq: ++ackSeq, at: now, job });
+}
 
 let flushing = false;
 
@@ -272,7 +290,9 @@ export async function flush() {
     const retry = failed.map(({ error, sending, ...o }) => ({ ...o, tries: (o.tries || 0) + 1, lastError: error }));
     const sentIds = new Set(ops.map(o => o.id));
     const fresh = queue.all().filter(o => !sentIds.has(o.id));   // ของที่เพิ่งกดระหว่างรอคำตอบ
+    // ทำพร้อมกันในจังหวะเดียว ไม่มีช่วงที่งานหายจากคิวแล้วแต่ยังไม่ถูกจำ
     queue.set([...retry, ...fresh]);
+    remember(ops.filter(o => okIds.has(o.id)));
 
     return { sent: okIds.size, failed, dropped };
   } catch (e) {

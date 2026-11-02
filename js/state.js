@@ -228,7 +228,7 @@ export async function bootAll() {
   if (want) ops.push({ action: 'getClass', payload: { classId: want } });
 
   let res;
-  const t0 = Date.now();
+  const read = startRead();
   try {
     res = await api.call('batch', { ops });
   } catch (e) {
@@ -241,19 +241,28 @@ export async function bootAll() {
 
   const list = res.results || [];
   const boot = list[0];
-  if (boot && boot.ok) applyBootstrap(boot.data || {});
-  else {
+  if (boot && boot.ok) {
+    /* ระหว่างรอ ครูบันทึกอะไรไปแล้ว → ของที่อ่านมาเก่ากว่าที่เพิ่งบันทึก
+     * ค่าตั้งค่า (รวมตารางสอน) และรายชื่อห้องไม่มีคิวให้ทับกลับ จึงเก็บของบนจอไว้ */
+    const d = { ...boot.data };
+    if (read.config !== configSaves) d.config = state.config;
+    if (read.direct !== directWrites) d.classes = state.classes;
+    applyBootstrap(d);
+  } else {
     // เดิมเงียบไปเฉย ๆ — ครูเห็นแค่ว่าห้องหาย โดยไม่รู้ว่าชีตตอบว่าอะไร
     state.classesError = (boot && boot.error) || 'ชีตไม่ส่งรายชื่อห้องมา';
     toast('โหลดรายชื่อห้องไม่สำเร็จ: ' + state.classesError, 'err', 5000);
   }
 
   const got = list[1];
-  if (got && got.ok && got.data) {
-    state.cls = withPending(normalizeClass(got.data), want);
-    state.classId = want;
-    fetched[want] = t0;
-    api.cache.set('class.' + want, state.cls);
+  // ครูสลับไปห้องอื่นระหว่างรอ — ห้ามดึงกลับมาห้องที่จำไว้
+  if (got && got.ok && got.data && (!state.classId || state.classId === want)) {
+    const next = fromSheet(got.data, want, read);
+    if (next) {
+      state.cls = next;
+      state.classId = want;
+      api.cache.set('class.' + want, state.cls);
+    }
   }
   emit();
 
@@ -298,6 +307,7 @@ async function prefetchClasses() {
   if (!ids.length) return;
 
   let res;
+  const read = startRead();
   try {
     res = await api.call('batch', {
       ops: ids.map(id => ({ action: 'getClass', payload: { classId: id } }))
@@ -309,9 +319,11 @@ async function prefetchClasses() {
   let used = 0;
   (res.results || []).forEach((r, i) => {
     if (!r || !r.ok || !r.data || !api.storagePersistent()) return;
+    // ระหว่างรอ ครูเปิดห้องนี้ไปแล้ว — ในแคชคือของที่ใหม่กว่า อาจมีค่าที่เพิ่งลงอยู่ด้วย
+    if (ids[i] === state.classId || api.cache.get('class.' + ids[i])) return;
     // ห้องอื่นก็มีงานค้างคิวได้ (ครูกรอกห้องนี้แล้วสลับไปห้องอื่นก่อนคิวส่งเสร็จ)
     // ถ้าเก็บของดิบลงแคช พอสลับกลับมาจะเห็นของเก่าจนกว่าคิวจะส่งสำเร็จ
-    const cls = withPending(normalizeClass(r.data), ids[i]);
+    const cls = withPending(normalizeClass(r.data), ids[i], read.acked);
     used += JSON.stringify(cls).length;
     if (used > PREFETCH_BYTES) return;
     api.cache.set('class.' + ids[i], cls);
@@ -338,13 +350,15 @@ export async function loadClass(classId, { force = false } = {}) {
   if (!force && cached && !api.net.online) { state.loadingClass = ''; emit(); return; }
 
   try {
-    const t0 = Date.now();
+    const read = startRead();
     const data = await api.call('getClass', { classId });
     if (state.classId !== classId) return;          // ครูสลับไปห้องอื่นระหว่างรอ — ของที่ได้มาไม่ใช่ของหน้านี้แล้ว
-    state.cls = withPending(normalizeClass(data), classId);
-    state.stale = false;
-    fetched[classId] = t0;
-    api.cache.set('class.' + classId, state.cls);
+    const next = fromSheet(data, classId, read);
+    if (next) {
+      state.cls = next;
+      state.stale = false;
+      api.cache.set('class.' + classId, state.cls);
+    }
   } catch (e) {
     if (!(e instanceof api.OfflineError)) toast(e.message, 'err');
   } finally {
@@ -365,7 +379,8 @@ export async function loadClass(classId, { force = false } = {}) {
 const REFRESH_AFTER = 60_000;                          // ของที่อายุเกินนี้ถือว่าอาจเก่าแล้ว
 const READ_VIEWS = ['home', 'report', 'summary'];      // หน้าที่ครูมาดูตัวเลข ไม่ได้มากรอก
 const fetched = {};                                    // classId → เวลาที่เริ่มขอข้อมูลชุดที่แสดงอยู่
-let writeEpoch = 0;                                    // นับรอบที่คิวเขียนลงชีตสำเร็จ
+let directWrites = 0;                                  // นับคำสั่งแก้โครงสร้างที่ไม่ผ่านคิว (รายชื่อ · ข้อมูลห้อง · ลบห้อง)
+let configSaves = 0;                                   // นับรอบที่บันทึกตั้งค่าสำเร็จ
 let refreshing = '';
 
 /** ข้อมูลห้องนี้บนจอเป็นของที่ขอจากชีตเมื่อไหร่ (0 = ยังไม่เคยในรอบเปิดแอปนี้ · มาจากแคช) */
@@ -384,22 +399,16 @@ export async function refreshClass({ force = false, maxAge = 0, loud = false } =
 
   refreshing = classId;
   if (loud) { state.loadingClass = classId; emit(); }
-  const epoch = writeEpoch;
-  const t0 = Date.now();
+  const read = startRead();
   try {
     const data = await api.call('getClass', { classId }, { quiet: !loud });
     if (state.classId !== classId) return;
 
-    /* คิวเขียนลงชีตสำเร็จระหว่างที่รออ่าน — ชีตไม่จับ lock ตอนอ่าน ของที่ได้มาจึงอาจเก่ากว่า
-     * สิ่งที่เพิ่งเขียน และงานนั้นออกจากคิวไปแล้ว withPending ทับให้ไม่ได้อีก
-     * ถ้าเอามาใช้ ช่องที่ครูเพิ่งกดจะหายไปต่อหน้า → ทิ้ง แล้วรอบหน้าค่อยดึงใหม่ */
-    if (epoch !== writeEpoch) { fetched[classId] = 0; return; }
-
-    const next = withPending(normalizeClass(data), classId);
+    const next = fromSheet(data, classId, read);
+    if (!next) return;
     const changed = JSON.stringify(next) !== JSON.stringify(state.cls);
     state.cls = next;
     state.stale = false;
-    fetched[classId] = t0;
     api.cache.set('class.' + classId, state.cls);
     // ไม่เปลี่ยนก็ไม่ต้องวาดใหม่ (กันเคอร์เซอร์เด้งหน้ากรอก) — ยกเว้นหน้าอ่านสรุปที่โชว์เวลาอัปเดต
     if (changed || loud || READ_VIEWS.includes(state.view)) emit();
@@ -412,6 +421,30 @@ export async function refreshClass({ force = false, maxAge = 0, loud = false } =
   }
 }
 
+/** จดสถานะการเขียนไว้ก่อนยิงคำสั่งอ่าน — ตอนคำตอบกลับมาจะได้รู้ว่ามีอะไรแซงไปบ้าง */
+function startRead() {
+  return { acked: api.queue.ackMark, direct: directWrites, config: configSaves, t0: Date.now() };
+}
+
+/**
+ * แปลงคำตอบของคำสั่งอ่านเป็นข้อมูลห้องที่พร้อมวางลงจอ · ทุกทางที่อ่านจากชีตต้องผ่านตรงนี้
+ *
+ * คืน null = ของที่อ่านมาใช้ไม่ได้แล้ว ให้เก็บของบนจอไว้
+ * (ครูแก้รายชื่อ/ข้อมูลห้องระหว่างรอ — ของบนจอคือคำตอบจากชีตที่ใหม่กว่า)
+ * ถ้าบนจอยังไม่มีอะไรเลยก็ใช้ของที่อ่านมา ดีกว่าปล่อยจอว่าง
+ */
+function fromSheet(data, classId, read) {
+  if (read.direct !== directWrites && state.cls && state.classId === classId) {
+    fetched[classId] = 0;
+    return null;
+  }
+  const cls = withPending(normalizeClass(data), classId, read.acked);
+  // มีงานแซงไประหว่างรออ่าน = ของที่ได้มาเก่ากว่าชีต ให้รอบหน้าดึงใหม่
+  const raced = api.queue.ackedSince(read.acked).some(j => j.payload && j.payload.classId === classId);
+  fetched[classId] = raced ? 0 : read.t0;
+  return cls;
+}
+
 /**
  * ทับค่าที่ยังค้างคิวลงบนข้อมูลที่เพิ่งดึงมาจากชีต
  *
@@ -422,12 +455,17 @@ export async function refreshClass({ force = false, maxAge = 0, loud = false } =
  * ใช้กับโครงสร้างด้วย (เพิ่ม/แก้รายการ) ไม่ใช่แค่ค่าในช่อง
  * ไม่งั้นรายการที่เพิ่งเพิ่ม หรือเกณฑ์ผ่าน/คะแนนเต็มที่เพิ่งแก้ จะหายจากจอกลางคัน
  * แล้วโผล่กลับมาเองตอนคิวส่งสำเร็จ — ครูจะนึกว่าตั้งเกณฑ์ผ่านไม่ได้
+ *
+ * ackedSince = เลขรอบตอนคำสั่งอ่านออกไป — งานที่ชีตยืนยันหลังจากนั้นออกจากคิวแล้ว
+ * แต่คำสั่งอ่านอาจเห็นของก่อนงานนั้นถึงชีต ต้องทับด้วย ไม่งั้นครูลงข้อมูลไว ๆ
+ * ระหว่างโหลด พอโหลดเสร็จค่าที่ลงจะหาย ทั้งที่ในชีตมีอยู่แล้ว
+ * ทับซ้ำได้ไม่มีผลเสีย เพราะงานแต่ละแบบให้ผลเดิมเมื่อทำซ้ำ
  */
-function withPending(cls, classId) {
+function withPending(cls, classId, ackedSince = api.queue.ackMark) {
   if (!cls) return cls;
 
   let touchedColumns = false;
-  for (const job of api.queue.all()) {
+  for (const job of [...api.queue.ackedSince(ackedSince), ...api.queue.all()]) {
     const p = job.payload || {};
     if (p.classId !== classId) continue;
 
@@ -514,6 +552,7 @@ async function batchCall(ops, failMsg) {
   const list = res.results || [];
   const main = list[0];
   if (!main || !main.ok) throw new api.ApiError((main && main.error) || failMsg);
+  directWrites++;
   return list;
 }
 
@@ -532,6 +571,7 @@ export async function createClass(meta, students) {
 }
 
 export async function updateClassMeta(meta) {
+  const mark = api.queue.ackMark;
   const [, boot, got] = await batchCall([
     { action: 'updateClassMeta', payload: { classId: state.classId, meta } },
     { action: 'bootstrap',       payload: {} },
@@ -540,7 +580,7 @@ export async function updateClassMeta(meta) {
 
   if (boot && boot.ok) applyBootstrap(boot.data);
   if (got && got.ok && got.data) {
-    state.cls = normalizeClass(got.data);
+    state.cls = withPending(normalizeClass(got.data), state.classId, mark);
     state.stale = false;
     persistClass();
   }
@@ -602,12 +642,13 @@ export async function startNewTerm(plan) {
 }
 
 export async function setStudents(students) {
+  const mark = api.queue.ackMark;
   const [set, boot] = await batchCall([
     { action: 'setStudents', payload: { classId: state.classId, students } },
     { action: 'bootstrap',   payload: {} }
   ], 'บันทึกรายชื่อนักเรียนไม่สำเร็จ');
 
-  state.cls = normalizeClass(set.data); persistClass();
+  state.cls = withPending(normalizeClass(set.data), state.classId, mark); persistClass();
   if (boot && boot.ok) applyBootstrap(boot.data);
   emit();
 }
@@ -800,7 +841,6 @@ export async function sync({ loud = false } = {}) {
   syncing = true; syncChanged();
   try {
     const res = await api.flush();
-    if (res.sent) writeEpoch++;
     reportDropped(res.dropped);
     if (res.failed?.length) {
       syncFails++;
@@ -863,17 +903,26 @@ export async function recalcOnServer() {
   return res.rows;
 }
 
+let configChain = Promise.resolve();
+
 /**
  * @param quiet true = บันทึกแล้วไม่วาดหน้าใหม่
  *   ใช้ตอนที่ครูยังอยู่ในช่องกรอก การวาดใหม่จะทำลาย element ที่โฟกัสอยู่
  *   ซึ่งกับ <input type="date"> แปลว่าปฏิทินที่เปิดค้างอยู่ถูกปิดทิ้งกลางคัน
  */
-export async function saveConfig(entries, { quiet = false } = {}) {
-  const cfg = await api.call('saveConfig', { entries });
-  state.config = cfg;
-  const boot = api.cache.get('bootstrap') || {};
-  api.cache.set('bootstrap', { ...boot, config: cfg });
-  if (!quiet) emit();
+export function saveConfig(entries, { quiet = false } = {}) {
+  /* ส่งทีละคำสั่ง — ชีตตอบค่าตั้งค่าทั้งก้อนกลับมา ถ้าแก้หลายช่องรัว ๆ แล้วคำตอบสลับลำดับกัน
+   * ก้อนที่อ่านก่อนจะทับช่องที่เพิ่งบันทึก */
+  const run = configChain.then(async () => {
+    const cfg = await api.call('saveConfig', { entries });
+    configSaves++;
+    state.config = cfg;
+    const boot = api.cache.get('bootstrap') || {};
+    api.cache.set('bootstrap', { ...boot, config: cfg });
+    if (!quiet) emit();
+  });
+  configChain = run.catch(() => {});
+  return run;
 }
 
 // ซิงค์อัตโนมัติเมื่อกลับมาออนไลน์

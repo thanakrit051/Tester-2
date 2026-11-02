@@ -199,4 +199,131 @@ ok(api.cache.get('class.C2').columns.some(c => c.key === key), 'ห้องท�
 ok(api.cache.get('class.C3') === null, 'ห้องที่ไม่เคยเปิดไม่ควรถูกสร้างสำเนาขึ้นมาเอง');
 api.queue.clear();
 
+// ── 7. บันทึกไวแล้วของที่โหลดค้างกลับมาทีหลัง ต้องไม่ทับของที่เพิ่งลง ──
+//
+// อาการที่ครูเจอ: กดเปิดห้อง/เปิดแอป แล้วลงข้อมูลทันทีระหว่างที่ยังโหลดอยู่
+// คำสั่งเขียนถึงชีตก่อน (คิวว่างแล้ว) คำสั่งอ่านที่ออกไปก่อนหน้าเพิ่งกลับมา
+// พร้อมของเก่า → ค่าที่เพิ่งลงหายไปเหมือนไม่เคยลง ทั้งที่ในชีตมีอยู่แล้ว
+const { bootAll, saveConfig, setStudents, savedAt } = await import('../js/state.js');
+
+let bootReply = null;
+let cfgDelay = {};                                   // ค้างคำตอบ saveConfig ตามคีย์ที่ส่ง
+globalThis.fetch = async (_url, init) => {
+  const body = JSON.parse(init.body);
+  const ops = (body.payload && body.payload.ops) || [];
+  const say = (data) => ({ text: async () => JSON.stringify({ ok: true, data, version: '2.21.0' }) });
+  if (body.action === 'batch' && ops.some(o => o.action === 'setCells')) {
+    return say({ results: ops.map(o => ({ ok: true, data: { written: (o.payload.cells || []).length } })) });
+  }
+  if (body.action === 'batch' && ops.some(o => o.action === 'setStudents')) {
+    return say({ results: ops.map(o => ({ ok: true, data: o.action === 'setStudents' ? reply : { config: {}, classes: [] } })) });
+  }
+  if (body.action === 'saveConfig') {
+    const k = Object.keys(body.payload.entries)[0];
+    if (cfgDelay[k]) await cfgDelay[k];
+    return say(body.payload.entries);
+  }
+  if (waitForTest) await waitForTest;
+  if (body.action === 'batch') {
+    return say({ results: ops.map(o => ({ ok: true, data: o.action === 'bootstrap' ? bootReply : reply })) });
+  }
+  return say(reply);
+};
+
+// 7.1 เปิดห้องแล้วกดทันที
+api.queue.clear();
+api.cache.set('class.C1', clsOf({ 'ATT|1|A1': { '001': 'ม' } }));
+reply = clsOf({ 'ATT|1|A1': { '001': 'ม' } });
+waitForTest = new Promise((r) => { release = r; });
+const opening = loadClass('C1', { force: true });
+setCells([{ key: 'ATT|1|A1', sid: '002', value: 'ส' }], { quiet: true });
+await sync();
+ok(api.queue.size === 0, 'เทสต์ตั้งไม่ถูก: คิวควรว่างหลังเขียนสำเร็จ');
+ok(savedAt() > 0, 'ส่งสำเร็จแล้วแต่ sync พังกลางทาง ป้าย "บันทึกแล้ว" ไม่ขึ้น');
+release();
+await opening;
+waitForTest = null;
+ok(state.cls.values['ATT|1|A1']['002'] === 'ส', 'เปิดห้องแล้วกดทันที: ของที่โหลดค้างทับค่าที่เพิ่งลง');
+ok(state.cls.values['ATT|1|A1']['001'] === 'ม', 'เปิดห้องแล้วกดทันที: ค่าเดิมจากชีตหาย');
+ok(api.cache.get('class.C1').values['ATT|1|A1']['002'] === 'ส', 'เปิดห้องแล้วกดทันที: แคชถูกของเก่าทับ');
+ok(fetchedAt('C1') === 0, 'ของที่อ่านเก่ากว่าที่เขียน ต้องให้รอบหน้าดึงใหม่');
+
+// 7.2 ค่าที่อีกเครื่องแก้ในรอบอ่านเดียวกันยังต้องเห็น ไม่ใช่ทิ้งของที่อ่านมาทั้งก้อน
+reply = clsOf({ 'ATT|1|A1': { '001': 'ข' } });
+waitForTest = new Promise((r) => { release = r; });
+const opening2 = loadClass('C1', { force: true });
+setCells([{ key: 'ATT|1|A1', sid: '002', value: 'ล' }], { quiet: true });
+await sync();
+release();
+await opening2;
+waitForTest = null;
+ok(state.cls.values['ATT|1|A1']['001'] === 'ข', 'ค่าที่อีกเครื่องแก้หายไป');
+ok(state.cls.values['ATT|1|A1']['002'] === 'ล', 'ค่าที่เพิ่งลงหายไป');
+
+// 7.3 เปิดแอปแล้วกดทันที (bootAll)
+api.lastClass.set('C1');
+bootReply = { config: { teacher: 'เดิม' }, classes: [{ classId: 'C1' }, { classId: 'C2' }] };
+reply = clsOf({ 'ATT|1|A1': { '001': 'ม' } });
+waitForTest = new Promise((r) => { release = r; });
+const booting = bootAll();
+setCells([{ key: 'ATT|1|A1', sid: '001', value: 'ข' }], { quiet: true });
+await sync();
+release();
+await booting;
+waitForTest = null;
+ok(state.cls.values['ATT|1|A1']['001'] === 'ข', 'เปิดแอปแล้วกดทันที: ของที่โหลดค้างทับค่าที่เพิ่งลง');
+
+// 7.4 สลับห้องระหว่างเปิดแอป → ต้องไม่ถูกดึงกลับไปห้องเดิม
+waitForTest = new Promise((r) => { release = r; });
+const booting2 = bootAll();
+const other = { ...clsOf({}), meta: { classId: 'C2', subject: 'วิทย์' } };
+state.classId = 'C2'; state.cls = other;
+release();
+await booting2;
+waitForTest = null;
+ok(state.classId === 'C2' && state.cls.meta.classId === 'C2', 'สลับห้องระหว่างเปิดแอปแล้วถูกดึงกลับห้องเดิม');
+
+// 7.5 บันทึกตั้งค่า/ตารางสอนระหว่างเปิดแอป → ของที่โหลดค้างต้องไม่ทับ
+api.lastClass.set('C1');
+state.classId = 'C1'; state.cls = clsOf({});
+bootReply = { config: { timetable: 'เก่า' }, classes: [{ classId: 'C1' }, { classId: 'C2' }] };
+waitForTest = new Promise((r) => { release = r; });
+const booting3 = bootAll();
+await saveConfig({ timetable: 'ใหม่' });
+ok(state.config.timetable === 'ใหม่', 'เทสต์ตั้งไม่ถูก: บันทึกแล้วค่าต้องเปลี่ยน');
+release();
+await booting3;
+waitForTest = null;
+ok(state.config.timetable === 'ใหม่', 'บันทึกตารางสอนระหว่างเปิดแอป: ของที่โหลดค้างทับค่าที่เพิ่งบันทึก');
+ok(api.cache.get('bootstrap').config.timetable === 'ใหม่', 'บันทึกตารางสอนระหว่างเปิดแอป: แคชถูกของเก่าทับ');
+
+// 7.6 บันทึกตั้งค่าหลายช่องรัว ๆ → ส่งทีละคำสั่งตามลำดับ คำตอบของช่องแรกต้องไม่ทับช่องหลัง
+let letFirstGo;
+cfgDelay = { a: new Promise((r) => { letFirstGo = r; }) };
+const saved = [];
+const s1 = saveConfig({ a: 1 }).then(() => saved.push('a'));
+const s2 = saveConfig({ b: 2 }).then(() => saved.push('b'));
+await new Promise(r => setTimeout(r, 5));
+ok(saved.length === 0, 'คำสั่งบันทึกตั้งค่าแซงกันได้ ต้องส่งทีละคำสั่ง');
+letFirstGo();
+await Promise.all([s1, s2]);
+ok(saved.join() === 'a,b', 'บันทึกตั้งค่าไม่เรียงตามลำดับที่กด');
+ok(state.config.b === 2, 'คำตอบของคำสั่งแรกทับค่าของคำสั่งหลัง');
+cfgDelay = {};
+
+// 7.7 แก้รายชื่อระหว่างที่ยังโหลดค้าง → ของที่อ่านก่อนแก้ต้องไม่ทับรายชื่อใหม่
+state.classId = 'C1'; state.cls = clsOf({});
+reply = clsOf({});
+waitForTest = new Promise((r) => { release = r; });
+const opening3 = loadClass('C1', { force: true });
+const oldReply = reply;
+reply = { ...clsOf({}), students: [{ no: 1, sid: '009', name: 'ใหม่' }] };
+waitForTest = null;
+await setStudents(reply.students);
+ok(state.cls.students[0].sid === '009', 'เทสต์ตั้งไม่ถูก: รายชื่อควรเปลี่ยนแล้ว');
+reply = oldReply;
+release();
+await opening3;
+ok(state.cls.students[0].sid === '009', 'แก้รายชื่อระหว่างโหลดค้าง: ของเก่าทับรายชื่อใหม่');
+
 console.log(`✅ การโหลดห้องเรียนผ่านครบ (${pass} ข้อ)`);
