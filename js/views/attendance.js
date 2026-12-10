@@ -444,7 +444,8 @@ function checkScreen() {
         h('div', { class: 'ctx-sub' },
           // คาบคู่ต้องบอกว่าเช็คครั้งนี้ลงกี่คาบ — ตัวเลือกคาบบอกแค่ "3–4" ซึ่งอาจไม่มีให้เห็นถ้าวันนั้นมีคาบเดียว
           (linked.length > 1 ? `คาบ ${periodText(linked)} · เช็คครั้งเดียวลงทั้ง ${linked.length} คาบ · ` : '') +
-          `คะแนนช่วง${halfOf(ui.date) === 1 ? 'ก่อนกลางภาค' : 'หลังกลางภาค'}`)),
+          // บอกว่าเช็คครั้งนี้ไปลงช่องไหนของ SGS — เดิม "คะแนนช่วงก่อนกลางภาค" อ่านแล้วงงในหน้าเช็คชื่อ
+          (halfOf(ui.date) === 1 ? 'นับเข้าช่อง 3 · เข้าเรียนก่อนกลางภาค' : 'นับเข้าช่อง 12 · เข้าเรียนหลังกลางภาค'))),
       h('button', { class: 'ctx-step', 'aria-label': 'วันถัดไป', onclick: () => stepDay(1) }, icon('next')),
 
       h('div', { class: 'ph-chips', style: { marginTop: '0', gap: '6px' } },
@@ -734,8 +735,9 @@ function openMenu(available, key) {
       h('div', { class: 'menu-sep' }, 'ในห้อง'),
 
       // มือถือย้ายปุ่มนี้ออกจากข้างช่องค้นหามาไว้ที่นี่ (ผู้ใช้เลือก 2026-10-14) · PC ยังมีไอคอนข้างช่องค้นหา
+      // PC มีปุ่มลูกเต๋าข้างช่องค้นหาอยู่แล้ว — ซ่อนในเมนูไม่ให้ซ้ำ
       h('button', {
-        class: 'btn btn-ghost btn-block',
+        class: 'btn btn-ghost btn-block pc-hide',
         onclick: () => { close(); openPicker(key); }
       }, withIcon('shuffle', 'สุ่มเรียกชื่อ')),
 
@@ -745,8 +747,9 @@ function openMenu(available, key) {
       }, withIcon('printer', 'พิมพ์ใบเช็คชื่อเปล่า')),
 
       h('div', { class: 'menu-sep' }, 'คาบและวัน'),
+      // PC มีชิป "+ เพิ่มคาบ" บนแถบหัวอยู่แล้ว
       h('button', {
-        class: 'btn btn-ghost btn-block',
+        class: 'btn btn-ghost btn-block pc-hide',
         onclick: () => { close(); addPeriod(available, ui.date); }
       }, withIcon('plus', 'เพิ่มคาบของวันนี้')),
 
@@ -759,7 +762,7 @@ function openMenu(available, key) {
       h('div', { class: 'menu-sep' }, 'ช่วงคะแนน'),
       h('div', { style: { fontSize: 'var(--fs-sm)', color: 'var(--ink-2)' } },
         `ตอนนี้: ${half === 1 ? 'ก่อนกลางภาค' : 'หลังกลางภาค'}`,
-        midSet ? ' (คำนวณจากวันสอบกลางภาค)' : ' — ยังไม่ได้ตั้งวันสอบกลางภาค'),
+        midSet ? ' (คำนวณจากวันสอบกลางภาค)' : ' · ยังไม่ได้ตั้งวันสอบกลางภาค'),
       h('div', { class: 'btn-row' },
         h('button', {
           class: 'chip', 'data-on': half === 1 ? '1' : '0', style: { flex: '1' },

@@ -15,7 +15,13 @@ import { icon, withIcon } from '../icons.js';
 /* tab:    'class' ภาพรวม · 'follow' ตามงาน (ใครยังค้างชิ้นไหน) · 'student' รายคน
  * follow: ตัวกรองของแท็บตามงาน · phase: 0 ทั้งเทอม / 1 ก่อนกลางภาค / 2 หลังกลางภาค
  * focus:  คีย์รายการที่กดมาจากภาพรวม — โชว์ชิ้นเดียว ('' = ทุกชิ้น) */
-const ui = { tab: 'class', sid: null, q: '', follow: 'all', phase: 0, focus: '' };
+const ui = { tab: 'class', sid: null, q: '', follow: 'all', phase: 0, focus: '', jump: false };
+
+/** จากตัวเลข "เสี่ยง มส / ติดศูนย์" บนหน้าแรก — เปิดหน้ารายงานที่การ์ด "ต้องติดตาม" ทันที */
+export function openWatchList() {
+  ui.tab = 'class'; ui.jump = true;
+  go('report');
+}
 
 // สถานะ → สี + ชื่อ (ใช้ร่วมกันทั้งหน้า)
 // สีอ่านจากตัวแปรใน styles.css เพื่อให้โหมดมืดเปลี่ยนตามได้เอง
@@ -277,7 +283,7 @@ function classReport() {
       h('span', { class: 'owe-go' }, 'ดูรายชื่อ ›')),
 
     // ── ต้องติดตาม — เรียงตามความเร่งด่วน พื้นหลังบอกระดับ ──
-    h('div', { class: 'card' },
+    jumpHere(h('div', { class: 'card', id: 'rep-watch' },
       h('div', { class: 'rep-head' },
         h('h3', null, `ต้องติดตาม · ${watch.length} คน`),
         h('span', null, 'เรียงตามความเร่งด่วน')),
@@ -300,8 +306,16 @@ function classReport() {
                 now.est ? `ได้ ${nf(r.proj, 0)}% ของที่ตรวจแล้ว` : `รวม ${nf(r.total)}`),
               h('span', { class: 'w-go' }, '›'));
           })
-    )
+    ))
   );
+}
+
+/** เลื่อนไปที่การ์ดนี้หลังวาดเสร็จ ถ้ามาจากตัวเลขเตือนบนหน้าแรก (ครั้งเดียว) */
+function jumpHere(el) {
+  if (!ui.jump) return el;
+  ui.jump = false;
+  requestAnimationFrame(() => { try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} });
+  return el;
 }
 
 /**

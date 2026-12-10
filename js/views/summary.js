@@ -8,6 +8,10 @@ import { icon, withIcon } from '../icons.js';
 
 const ui = { phase: 0, fill: false, fi: 0 };   // phase 0 = ทั้งหมด · fill = โหมดกรอกทีละคน
 
+/** ช่องที่คัดลอกไปแล้วรอบนี้ (ต่อห้อง) — ไว้ติ๊กว่าวางลง SGS ถึงช่องไหนแล้ว · ปิดแอปแล้วเริ่มใหม่ */
+const copied = new Set();
+const copyKey = (c) => `${state.classId}:${c.id}`;
+
 const SGS_COLS = [
   { id: 'work1', head: '1',        sub: 'งาน1',   phase: 1, cls: 'h4' },
   { id: 'quiz1', head: '2',        sub: 'สอบ1',   phase: 1, cls: 'h4' },
@@ -78,41 +82,82 @@ export function viewSummary() {
     ),
 
     // ── แถบพร้อมกรอก + ปุ่มหลัก (ดีไซน์หน้า 05) ──
-    h('div', { class: 'card', style: { display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' } },
-      h('div', { style: { flex: '1', minWidth: '180px' } },
-        // "พร้อมกรอก" เฉพาะตอนพร้อมจริง — เดิมขึ้นตลอด แม้บรรทัดถัดไปจะบอกว่ายังไม่ตรวจอีก 27 ช่อง
-        h('div', { style: { fontSize: 'var(--fs-base)', fontWeight: '700' } },
-          pendTotal === 0 && !anyEst ? `พร้อมกรอกลง SGS · ${rows.length} คน` : `สรุปคะแนนสำหรับ SGS · ${rows.length} คน`),
-        h('div', { style: { fontSize: 'var(--fs-sm)', color: 'var(--ink-2)', marginTop: '2px' } },
-          [pendTotal > 0 ? `ยังไม่ได้ตรวจ ${pendTotal} ช่องคะแนน — ช่องที่กระทบมีจุดส้มกำกับ` : 'ตรวจครบทุกรายการแล้ว',
-           anyEst ? 'เกรดเป็นค่าประมาณจนกว่าจะกรอกคะแนนปลายภาค' : ''].filter(Boolean).join(' · '))),
-      h('button', { class: 'btn btn-ghost btn-sm', onclick: () => { ui.fill = true; ui.fi = 0; emit(); } }, withIcon('users', 'โหมดกรอกทีละคน')),
-      // ไม่ใช่ไลม์ — แอปบันทึกลงชีตเองอยู่แล้ว ปุ่มนี้แค่สั่งชีตคิดสรุปใหม่ ไม่ใช่สิ่งที่ต้องกดทุกครั้ง
-      // ชื่อเดิม "บันทึกลงชีต" ทำให้ครูเข้าใจว่าต้องกดบันทึกเอง ไม่งั้นข้อมูลไม่ขึ้นชีต
-      h('button', {
-        class: 'btn btn-ghost btn-sm', title: 'ข้อมูลขึ้นชีตเองทุกครั้งที่กรอก — ปุ่มนี้สั่งให้แผ่นสรุปในชีตคำนวณใหม่ทันที',
-        onclick: async (e) => {
-          const b = e.currentTarget; b.disabled = true; b.textContent = 'กำลังคำนวณ…';
-          try { await recalcOnServer(); toast('แผ่นสรุปในชีตคำนวณใหม่แล้ว', 'ok'); }
-          catch (err) { toast(err.message, 'err', 5000); }
-          finally { b.disabled = false; b.replaceChildren(...withIcon('refresh', 'คำนวณสรุปในชีตใหม่')); }
-        }
-      }, withIcon('refresh', 'คำนวณสรุปในชีตใหม่'))
+    /* หน้านี้มีไว้เพื่อ "คัดลอกไปวางใน SGS" — เดิมปุ่มคัดลอกเป็นปุ่มเล็กอยู่ใต้ตาราง 20+ แถว
+     * หัวคอลัมน์ที่กดคัดลอกได้ก็ไม่มีอะไรบอก · ตอนนี้แถบคัดลอกทีละช่องอยู่บนสุด ติ๊กให้ว่าช่องไหนทำแล้ว */
+    h('div', { class: 'card sgs-hand' },
+      h('div', { class: 'sgs-hand-top' },
+        h('div', { style: { flex: '1', minWidth: '180px' } },
+          // "พร้อมกรอก" เฉพาะตอนพร้อมจริง — เดิมขึ้นตลอด แม้บรรทัดถัดไปจะบอกว่ายังไม่ตรวจอีก 27 ช่อง
+          h('div', { style: { fontSize: 'var(--fs-base)', fontWeight: '700' } },
+            pendTotal === 0 && !anyEst ? `พร้อมกรอกลง SGS · ${rows.length} คน` : `สรุปคะแนนสำหรับ SGS · ${rows.length} คน`),
+          h('div', { style: { fontSize: 'var(--fs-sm)', color: 'var(--ink-2)', marginTop: '2px' } },
+            [pendTotal > 0 ? `ยังไม่ได้ตรวจ ${pendTotal} ช่องคะแนน · ช่องที่กระทบมีจุดส้มกำกับ` : 'ตรวจครบทุกรายการแล้ว',
+             anyEst ? 'เกรดเป็นค่าประมาณจนกว่าจะกรอกคะแนนปลายภาค' : ''].filter(Boolean).join(' · '))),
+        h('button', { class: 'btn btn-ghost btn-sm', onclick: () => { ui.fill = true; ui.fi = 0; emit(); } }, withIcon('users', 'โหมดกรอกทีละคน')),
+        h('button', {
+          class: 'icon-btn', 'aria-label': 'ตัวเลือกเพิ่มเติม', title: 'คัดลอกทั้งตาราง · CSV · พิมพ์ · คำนวณสรุปในชีตใหม่',
+          onclick: () => openMoreMenu(rows, cols, S, pend)
+        }, icon('more'))),
+
+      h('div', { class: 'sgs-strip-lbl' },
+        h('b', null, 'คัดลอกไปวางใน SGS ทีละช่อง'),
+        h('span', null, `${cols.filter(c => copied.has(copyKey(c))).length}/${cols.length} ช่อง`)),
+      h('div', { class: 'sgs-strip', role: 'group', 'aria-label': 'คัดลอกทีละช่องไปวางใน SGS' },
+        cols.map(c => {
+          const done = copied.has(copyKey(c));
+          return h('button', {
+            class: 'sgs-copy', 'data-done': done ? '1' : '0',
+            'aria-label': `คัดลอกช่อง ${c.head}${c.sub ? ' ' + c.sub : ''} ทั้งห้อง (เต็ม ${S.weight[c.id]})${done ? ' · คัดลอกไปแล้ว' : ''}`,
+            onclick: () => copyColumn(rows, c)
+          },
+            icon(done ? 'check' : 'copy'),
+            h('span', { class: 'sgs-copy-no' }, c.head),
+            h('span', { class: 'sgs-copy-sub' }, c.sub || 'เต็ม ' + S.weight[c.id]));
+        })),
+      h('div', { class: 'sgs-note' },
+        h('span', null, h('span', { class: 'dot-pend' }, '•'), ' ช่องนี้ยังมีงานค้างตรวจ ตัวเลขอาจเปลี่ยน'),
+        anyEst && h('span', null, h('b', null, '≈'), ' เกรดประมาณจากคะแนนที่ตรวจแล้ว (ยังไม่มีปลายภาค)'),
+        h('span', null, 'ช่องว่างในตารางคัดลอกเป็นค่าว่าง ไม่ใช่ 0')),
+      // เดิมไม่มีที่ไหนบอกว่าตัวเลขแต่ละช่องมาจากไหน — ครูต้องเชื่อเลขก่อนจะกล้าวางลง SGS
+      h('details', { class: 'sgs-help' },
+        h('summary', null, 'ตัวเลขแต่ละช่องคิดยังไง'),
+        h('ul', null,
+          h('li', null, h('b', null, 'ส่งงาน · สอบเก็บ · กลางภาค · ปลายภาค'),
+            ' = คะแนนที่ได้รวมทุกชิ้นในช่วงนั้น ÷ คะแนนเต็มรวม × น้ำหนักของช่อง'),
+          h('li', null, h('b', null, 'เข้าเรียน'),
+            S.attMode === 'deduct' ? ' = น้ำหนักของช่อง หักตามคาบที่ขาด/สาย (ตั้งในหน้าตั้งค่า)'
+                                   : ' = สัดส่วนคาบที่มาเรียน × น้ำหนักของช่อง (ตั้งวิธีคิดได้ในหน้าตั้งค่า)'),
+          h('li', null, 'น้ำหนักของแต่ละช่องตั้งที่ ตั้งค่า › การคิดคะแนน · รวมต้องได้ 100')))
     ),
 
     h('div', { class: 'card card-tight' },
-      h('div', { class: 'tablewrap' }, table(rows, cols, S, pend))),
-
-    h('div', { class: 'sgs-note' },
-      h('span', { class: 'dot-pend' }, '•'),
-      h('span', null, '= ช่องนี้ยังมีงานค้างตรวจ ตัวเลขอาจเปลี่ยน · แตะหัวคอลัมน์เพื่อคัดลอกทั้งช่องไปวางใน SGS'
-        + (anyEst ? ' · ≈ = เกรดประมาณจากคะแนนที่ตรวจแล้ว (ยังไม่มีปลายภาค)' : ''))),
-
-    h('div', { class: 'btn-row', style: { marginTop: '10px' } },
-      h('button', { class: 'btn btn-ghost btn-sm', onclick: () => copyTable(rows, cols) }, withIcon('copy', 'คัดลอกทั้งตาราง')),
-      h('button', { class: 'btn btn-ghost btn-sm', onclick: () => exportClassCSV(rows) }, withIcon('download', 'CSV')),
-      h('button', { class: 'btn btn-ghost btn-sm', onclick: () => printSummary(rows, cols, S, pend) }, withIcon('printer', 'พิมพ์')))
+      h('div', { class: 'tablewrap' }, table(rows, cols, S, pend)))
   );
+}
+
+/** เมนู ⋯ ของหน้าสรุป — ของที่ไม่ได้ใช้ทุกครั้ง ย้ายออกจากใต้ตาราง */
+function openMoreMenu(rows, cols, S, pend) {
+  modal((close) => h('div', null,
+    h('h2', null, 'สรุปคะแนน SGS'),
+    h('div', { class: 'menu-list' },
+      h('div', { class: 'menu-sep' }, 'ส่งออก'),
+      h('button', { class: 'btn btn-ghost btn-block', onclick: () => { close(); copyTable(rows, cols); } },
+        withIcon('copy', 'คัดลอกทั้งตาราง (มีเลขที่และชื่อ)')),
+      h('button', { class: 'btn btn-ghost btn-block', onclick: () => { close(); exportClassCSV(rows); } }, withIcon('download', 'ดาวน์โหลด CSV')),
+      h('button', { class: 'btn btn-ghost btn-block', onclick: () => { close(); printSummary(rows, cols, S, pend); } }, withIcon('printer', 'พิมพ์')),
+      h('div', { class: 'menu-sep' }, 'ชีต'),
+      // แอปบันทึกลงชีตเองอยู่แล้ว ปุ่มนี้แค่สั่งชีตคิดสรุปใหม่ ไม่ใช่สิ่งที่ต้องกดทุกครั้ง
+      // ชื่อเดิม "บันทึกลงชีต" ทำให้ครูเข้าใจว่าต้องกดบันทึกเอง ไม่งั้นข้อมูลไม่ขึ้นชีต
+      h('button', {
+        class: 'btn btn-ghost btn-block',
+        onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true; b.textContent = 'กำลังคำนวณ…';
+          try { await recalcOnServer(); close(); toast('แผ่นสรุปในชีตคำนวณใหม่แล้ว', 'ok'); }
+          catch (err) { toast(err.message, 'err', 5000); b.disabled = false; b.replaceChildren(...withIcon('refresh', 'คำนวณสรุปในชีตใหม่')); }
+        }
+      }, withIcon('refresh', 'คำนวณสรุปในชีตใหม่')),
+      h('div', { class: 'hint' }, 'ข้อมูลขึ้นชีตเองทุกครั้งที่กรอก · ปุ่มนี้สั่งให้แผ่นสรุปในชีตคำนวณใหม่ทันที'))
+  ));
 }
 
 /**
@@ -247,9 +292,8 @@ function table(rows, cols, S, pend) {
             'aria-label': `คัดลอกช่อง ${c.head}${c.sub ? ' ' + c.sub : ''} ทั้งห้อง (เต็ม ${S.weight[c.id]})`,
             onclick: () => copyColumn(rows, c)
           },
-            h('div', { style: { fontWeight: '700' } }, c.head),
-            h('div', { style: { fontWeight: '400', fontSize: 'var(--fs-2xs)', opacity: '.8' } },
-              c.sub || String(S.weight[c.id])))
+            h('div', { class: 'th-copy-head' }, c.head, icon(copied.has(copyKey(c)) ? 'check' : 'copy')),
+            h('div', { class: 'th-copy-sub' }, c.sub || String(S.weight[c.id])))
         )),
         h('th', { class: 'h-total' }, 'รวม'),
         h('th', { class: 'h1' }, 'เกรด')
@@ -279,7 +323,7 @@ const cellText = (r, id) => (r['_has_' + id] ? nf(r[id]) : '—');
 // ── คัดลอก / ส่งออก ─────────────────────────────────────────
 
 async function toClipboard(text, msg) {
-  if (await copyText(text)) { toast(msg, 'ok'); return; }
+  if (await copyText(text)) { toast(msg, 'ok'); return true; }
   // คัดลอกอัตโนมัติไม่ได้ทั้งสองวิธี — เปิดกล่องให้ครูเลือกข้อความแล้วคัดลอกเอง
   modal((close) => h('div', null,
     h('h2', null, 'คัดลอกด้วยตัวเอง'),
@@ -288,6 +332,7 @@ async function toClipboard(text, msg) {
     h('div', { style: { height: '10px' } }),
     h('button', { class: 'btn btn-ghost btn-block', onclick: close }, 'ปิด')
   ));
+  return true;   // เปิดกล่องให้คัดลอกเองแล้ว — นับว่าช่องนี้ทำแล้ว
 }
 
 function copyColumn(rows, col) {
@@ -295,9 +340,10 @@ function copyColumn(rows, col) {
   const has = rows.filter(r => r['_has_' + col.id]).length;
   if (!has) return toast(`ช่อง "${col.head}" ยังไม่มีข้อมูล — ยังไม่ต้องคัดลอก`, 'err', 4000);
   const text = rows.map(r => (r['_has_' + col.id] ? nf(r[col.id]) : '')).join('\n');
-  toClipboard(text, has === rows.length
+  return toClipboard(text, has === rows.length
     ? `คัดลอกช่อง "${col.head}" แล้ว ${rows.length} ค่า`
-    : `คัดลอกช่อง "${col.head}" แล้ว — มี ${rows.length - has} คนที่ยังไม่มีข้อมูล (เว้นว่างไว้)`);
+    : `คัดลอกช่อง "${col.head}" แล้ว · มี ${rows.length - has} คนที่ยังไม่มีข้อมูล (เว้นว่างไว้)`)
+    .then(ok => { if (ok && !copied.has(copyKey(col))) { copied.add(copyKey(col)); emit(); } });
 }
 
 function copyTable(rows, cols) {

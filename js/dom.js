@@ -22,9 +22,11 @@ export function h(tag, props, ...children) {
   }
   /* ปุ่มเลือก/สลับทั้งแอปบอกว่า "ติดอยู่" ด้วย data-on อย่างเดียว ซึ่งเป็นแค่สี
    * โปรแกรมอ่านหน้าจออ่าน "ภาพรวม ปุ่ม · ตามงาน ปุ่ม" ไม่รู้ว่าอันไหนเลือกอยู่
-   * ใส่ aria-pressed ให้ที่นี่ที่เดียว (ปุ่มที่บอกสถานะแบบอื่นไว้เองแล้ว เช่นเมนู aria-current ข้ามไป) */
+   * ใส่ aria-pressed ให้ที่นี่ที่เดียว (ปุ่มที่บอกสถานะแบบอื่นไว้เองแล้ว เช่นเมนู aria-current ข้ามไป)
+   * เช็คว่า "มีคีย์" aria-current ไม่ใช่ "มีค่า" — แท็บเมนูที่ไม่ได้เลือกส่ง null มา
+   * เดิมจึงโดนใส่ aria-pressed=false ถูกอ่านเป็น "ปุ่มเปิด/ปิด ไม่ได้กด" ทั้งที่เป็นลิงก์ไปหน้าอื่น */
   if (tag === 'button' && props && props['data-on'] != null &&
-      props['aria-pressed'] == null && props['aria-current'] == null && props.role == null) {
+      props['aria-pressed'] == null && !('aria-current' in props) && props.role == null) {
     el.setAttribute('aria-pressed', String(props['data-on']) === '1' ? 'true' : 'false');
   }
   add(el, children);

@@ -10,6 +10,7 @@ import { store } from '../storage.js';
 import { DAYS, currentSlot, slotsOn, hasTimetable, weeklyCount, isJoined, blockOf, periodText } from '../timetable.js';
 import { readTimetable, openTimetableEditor } from './timetable.js';
 import { startCheckAt } from './attendance.js';
+import { openWatchList } from './report.js';
 import { icon, withIcon } from '../icons.js';
 
 export function viewHome() {
@@ -118,11 +119,14 @@ function overviewCard(showHero = true, week = null) {
       h('div', { class: 'hero-title' }, cls.meta.subject),
       h('div', { class: 'hero-meta' },
         `${rows.length} คน · ` + (attToday ? 'เช็คชื่อวันนี้แล้ว' : 'ยังไม่ได้เช็คชื่อวันนี้'))),
-    // ไลม์ = สิ่งที่ต้องกดตอนนี้ — เช็ควันนี้ไปแล้วปุ่มนี้ถอยเป็นปุ่มรอง ไม่แย่งสายตาทั้งวัน
+    // ไลม์ = สิ่งที่ต้องกดตอนนี้ มีจุดเดียวเสมอ — ยังไม่เช็ค = เช็คชื่อ · เช็คแล้ว = กรอกคะแนนขึ้นมาแทน
+    // (เดิมเช็คแล้วทั้งสองปุ่มถอยเป็นปุ่มรอง การ์ดหลักไม่มีปุ่มหลักเลยทั้งวัน)
     h('div', { class: 'hero-actions' },
-      h('button', { class: attToday ? 'hero-alt' : 'btn', onclick: () => go('att') },
-        attToday ? 'เช็คชื่ออีกครั้ง' : 'เช็คชื่อวันนี้'),
-      h('button', { class: 'hero-alt', onclick: () => go('work') }, 'กรอกคะแนน'))
+      attToday
+        ? [h('button', { class: 'btn', onclick: () => go('work') }, 'กรอกคะแนน'),
+           h('button', { class: 'hero-alt', onclick: () => go('att') }, 'เช็คชื่ออีกครั้ง')]
+        : [h('button', { class: 'btn', onclick: () => go('att') }, 'เช็คชื่อวันนี้'),
+           h('button', { class: 'hero-alt', onclick: () => go('work') }, 'กรอกคะแนน')])
   );
 
   return h('div', null,
@@ -138,8 +142,9 @@ function overviewCard(showHero = true, week = null) {
           // เดิมค่าเฉลี่ยเป็นสีฟ้าของ "ลา" และ 0 ก็ยังเป็นสีแดง/ส้ม ทำให้ดูเหมือนมีปัญหาตลอด
           stat('', rows.length, 'นักเรียน'),
           stat('', avg === null ? '—' : avg.toFixed(1), anyEst ? 'เฉลี่ย % ของที่ตรวจแล้ว' : 'คะแนนเฉลี่ย /100'),
-          stat(risk ? 'a' : '', risk, 'เสี่ยง มส'),
-          stat(zero ? 'r' : '', zero, 'เสี่ยงติดศูนย์')),
+          // ตัวเลขเตือนกดไปดูว่าใคร — เดิมเป็นตัวเลขเฉย ๆ ต้องไปหาเองในหน้ารายงาน
+          stat(risk ? 'a' : '', risk, 'เสี่ยง มส', risk ? openWatchList : null),
+          stat(zero ? 'r' : '', zero, 'เสี่ยงติดศูนย์', zero ? openWatchList : null)),
         avg === null && h('div', { class: 'hint' },
           'ยังไม่ได้เช็คชื่อหรือกรอกคะแนน — ตัวเลขจะขึ้นเมื่อเริ่มบันทึกข้อมูล'))
     )
@@ -290,8 +295,12 @@ function watchClock(on) {
   }, 60000);
 }
 
-const stat = (cls, num, lbl) => h('div', { class: 'stat ' + cls },
-  h('div', { class: 'stat-num' }, String(num)), h('div', { class: 'stat-lbl' }, lbl));
+const stat = (cls, num, lbl, onclick) => h(onclick ? 'button' : 'div', {
+  class: 'stat ' + cls + (onclick ? ' stat-go' : ''), onclick,
+  'aria-label': onclick ? `${lbl} ${num} คน · ดูรายชื่อ` : null
+},
+  h('div', { class: 'stat-num' }, String(num)),
+  h('div', { class: 'stat-lbl' }, lbl, onclick && h('span', { class: 'stat-go-ar', 'aria-hidden': 'true' }, ' ›')));
 
 // ── สร้าง / แก้ไขห้อง ───────────────────────────────────────
 

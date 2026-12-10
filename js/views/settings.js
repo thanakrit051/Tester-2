@@ -160,7 +160,7 @@ function secScore() {
         h('div', { class: sum === 100 ? 'set-ok' : 'set-bad', 'data-wsum': '1' },
           sum === 100 ? 'รวม 100 ✓' : `รวม ${sum} ✕`)),
       h('div', { style: { fontSize: 'var(--fs-sm)', color: 'var(--ink-2)' } },
-        'ต้องรวมได้ 100 พอดี ระบบเตือนทันทีถ้าเกินหรือขาด'),
+        'ต้องรวมได้ 100 พอดี ระบบเตือนทันทีถ้าเกินหรือขาด · เลขหน้าชื่อคือเลขช่องในหน้ากรอกคะแนนของ SGS (แอปลงช่อง 1–3 กับ 10–12 ช่องที่ไม่ได้ใช้เว้นไว้)'),
       h('div', { class: 'weightbar', 'data-wbar': '1' },
         WEIGHTS.map(w => num(w.k) > 0 &&
           h('i', { style: { width: (num(w.k) / Math.max(sum, 1) * 100) + '%', background: w.c }, title: `${w.label} ${num(w.k)}` }))),

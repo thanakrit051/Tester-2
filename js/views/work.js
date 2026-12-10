@@ -502,6 +502,8 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
   const btns = statusBtnsOf(col).map(b => h('button', {
     class: 'st-btn ' + b.cls, 'data-st': b.st,
     title: b.title || (b.st === 'late' ? `ส่งช้า (ได้ ${lateScore(col)}/${col.max})` : b.label),
+    // ค่าปรับส่งช้าเดิมอยู่แค่ใน title — โปรแกรมอ่านหน้าจอไม่อ่าน title ของปุ่มที่มีตัวหนังสือแล้ว
+    'aria-label': b.st === 'late' ? `ส่งช้า ได้ ${lateScore(col)} จาก ${col.max}` : null,
     onclick: () => {
       const now = parseWork(getCell(col.key, s.sid));
       /* ช่องที่ซ่อมแล้ว กดปุ่มไหนก็เปิดกล่องสอบซ่อม ไม่เขียนทับทันที
@@ -512,7 +514,8 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
     }
   }, b.label));
 
-  const group = h('div', { class: 'st-group' }, btns);
+  // ชื่อกลุ่มบอกว่าเป็นแถวของใคร — เดิมกด Tab มาเจอแค่ "ส่ง ปุ่ม" ต้องถอยไปฟังชื่อเอง
+  const group = h('div', { class: 'st-group', role: 'group', 'aria-label': `สถานะ ${s.name || 'เลขที่ ' + s.no}` }, btns);
 
   function write(value) {
     setCells([{ key: col.key, sid: s.sid, value }], { quiet: true });
@@ -539,7 +542,8 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
       if (b.dataset.st === 'retake') b.replaceChildren(...retakeFace(w));
     });
     inp.value = scored ? String(w.score) : '';
-    inp.placeholder = w.status === 'miss' ? W.missShort : '';
+    // ช่องว่างบอกคะแนนเต็มไว้ในช่องเลย — มือถือจอแคบไม่มีที่วาง "/10" ข้างช่อง
+    inp.placeholder = w.status === 'miss' ? W.missShort : '/' + col.max;
     inp.title = w.retake ? `คะแนนสอบซ่อม · ครั้งแรก ${origText(w)}` : '';
     inp.classList.toggle('miss', w.status === 'miss');
     inp.classList.toggle('filled', scored);
@@ -554,8 +558,9 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
     h('div', { class: 'work-head' },
       head || null,
       h('div', { class: 'score-cell' }, inp,
+        // จอแคบเหลือแค่ "/10" — เดิมซ่อนทั้งก้อน คะแนนเต็มเห็นแค่บนหัวที่โดนตัดเป็น "…"
         h('span', { class: 'score-max', title: mark === null ? null : `ผ่านที่ ${mark}` },
-          '/' + col.max + (mark === null ? '' : ` · ผ่าน ${mark}`)))),
+          '/' + col.max, mark !== null && h('span', { class: 'score-pass' }, ` · ผ่าน ${mark}`)))),
     group,
     errEl
   );
@@ -673,7 +678,7 @@ function gradeScreen(col) {
       // "ตามงาน" อยู่ในเมนู ⋯ แล้ว — เดิมซ้ำกันสองที่ เพิ่มปุ่มบนแถวที่แน่นอยู่แล้ว
       h('button', {
         class: 'icon-btn', style: { marginLeft: 'auto' },
-        title: 'ตัวเลือกของชิ้นนี้ (ตามงาน · วางจาก Excel · ล้าง · ลบ)', 'aria-label': 'ตัวเลือกของชิ้นนี้', onclick: () => openItemMenu(col)
+        title: 'ตัวเลือกของชิ้นนี้ (วางจาก Excel · ตามงาน · แก้ไข · ล้าง/ลบ)', 'aria-label': 'ตัวเลือกของชิ้นนี้', onclick: () => openItemMenu(col)
       }, icon('more'))
     ),
 
@@ -712,8 +717,8 @@ function gradeScreen(col) {
       rows),
 
     // ── ท้ายรายชื่อ (มือถือ): กรอกคนที่ไม่ปกติไล่ลงมาจนสุด แล้วเติมที่เหลือทีเดียว ──
-    // จังหวะเดียวกับ "ที่เหลือมา" ในหน้าเช็คชื่อ · ตรวจครบแล้วซ่อน · บน PC อยู่ในเมนู ⋯
-    h('div', { class: 'list-end pc-hide' },
+    // จังหวะเดียวกับ "ที่เหลือมา" ในหน้าเช็คชื่อ · ตรวจครบแล้วซ่อน · PC ก็มี (เดิมซ่อนไว้ในเมนู ⋯)
+    h('div', { class: 'list-end' },
       h('button', {
         class: 'btn btn-soft btn-block fill-blank', hidden: !nBlank,
         onclick: () => fillBlanks(col)
@@ -1121,20 +1126,23 @@ function chase(col) {
 
 function openItemMenu(col) {
   const t = tally(col);
-  const nBlank = blankSids(col).length;
   const nOver = overwriteSids(col).length;
+  const nBlank = blankSids(col).length;
+  /* เดิม 8 ปุ่ม — "ให้ส่งครบเฉพาะคนที่ยังว่าง" ในหน้ากรอกอยู่ที่ปุ่มท้ายรายชื่อ (เห็นทั้งมือถือและ PC)
+   * ล้าง/ลบ รวมเป็นทางเข้าเดียว เปิดกล่องที่สอง ไม่วางของที่ย้อนไม่ได้ปนกับปุ่มกรอกทั่วไป */
+  const canDelete = !isFixedKind(col.kind) ||
+    state.cls.columns.filter(c => c.kind === col.kind && c.half === col.half).length > 1;
   modal((close) => h('div', null,
     h('h2', null, col.label),
     h('div', { class: 'hint', style: { marginBottom: '12px' } },
       `เต็ม ${col.max} · ${words(col).done} ${t.done}/${t.total}`),
-    /* จัดเป็น 3 กลุ่ม (กรอก · ส่งต่อ · จัดการ) — เดิมเรียง 7–8 ปุ่มหน้าตาเหมือนกันหมด
-     * "ล้างคะแนน" ปนอยู่กลางปุ่มกรอกทั่วไป · ของที่ย้อนไม่ได้อยู่ท้ายสุดเสมอ */
     h('div', { class: 'menu-list' },
       h('div', { class: 'menu-sep' }, 'กรอกคะแนน'),
       // เปิดจากในหน้ากรอกของชิ้นนี้เอง (⋯ บนแถบหัว) ไม่ต้องมีปุ่มพาไปหน้าที่อยู่แล้ว
       ui.open !== col.key && h('button', { class: 'btn btn-ghost btn-block', onclick: () => { close(); ui.open = col.key; emit(); } }, withIcon('doc', 'กรอกคะแนน')),
       h('button', { class: 'btn btn-ghost btn-block', onclick: () => { close(); openPaste(col); } }, withIcon('paste', 'วางคะแนนจาก Excel')),
-      nBlank > 0 && h('button', {
+      // เปิดจากรายการงาน = ไม่เห็นปุ่มท้ายรายชื่อ จึงยังมีทางลัดนี้ · ในหน้ากรอกใช้ปุ่มท้ายรายชื่อแทน
+      ui.open !== col.key && nBlank > 0 && h('button', {
         class: 'btn btn-ghost btn-block',
         onclick: () => { close(); fillBlanks(col); }
       }, withIcon('check', fillLabel(col, nBlank))),
@@ -1148,6 +1156,20 @@ function openItemMenu(col) {
       h('button', { class: 'btn btn-ghost btn-block', onclick: () => { close(); openItemForm(col); } }, withIcon('edit', 'แก้ไขชื่อ / รายละเอียด / คะแนนเต็ม')),
       h('button', {
         class: 'btn btn-ghost btn-block is-danger',
+        onclick: () => { close(); openDangerMenu(col, canDelete); }
+      }, withIcon('trash', canDelete ? 'ล้างคะแนน / ลบรายการ…' : 'ล้างคะแนน…'))
+    )
+  ));
+}
+
+/** กล่องที่สอง: ของที่กระทบทั้งห้อง — ล้างคะแนน (มีเลิกทำ) · ลบรายการ (ย้อนไม่ได้) */
+function openDangerMenu(col, canDelete) {
+  modal((close) => h('div', null,
+    h('h2', null, col.label),
+    h('div', { class: 'hint', style: { marginBottom: '12px' } }, 'ทั้งสองอย่างกระทบคะแนนของทั้งห้อง'),
+    h('div', { class: 'menu-list' },
+      h('button', {
+        class: 'btn btn-ghost btn-block is-danger',
         onclick: async () => {
           close();
           if (!await confirmBox('ล้างคะแนน?', 'คะแนนของรายการนี้จะถูกลบทั้งห้อง', 'ล้าง')) return;
@@ -1155,12 +1177,11 @@ function openItemMenu(col) {
           toast('ล้างคะแนนแล้ว', 'ok', 1400, undoAction());
         }
       }, withIcon('broom', 'ล้างคะแนนทั้งรายการ')),
+      h('div', { class: 'hint' }, 'รายการยังอยู่ ช่องคะแนนว่างทั้งห้อง · กดเลิกทำได้ทันทีหลังล้าง'),
       // สอบกลาง/ปลายภาคช่องเดียว ลบไปก็ถูกสร้างใหม่ตอนเปิดครั้งหน้า — ให้ลบได้เฉพาะช่องที่เกินมา
       // (ห้องที่สร้างไว้ก่อนมีช่องตายตัว อาจมีหลายช่อง)
-      (!isFixedKind(col.kind) ||
-        state.cls.columns.filter(c => c.kind === col.kind && c.half === col.half).length > 1) &&
-      h('button', {
-        class: 'btn btn-danger btn-block',
+      canDelete && h('button', {
+        class: 'btn btn-danger btn-block', style: { marginTop: '6px' },
         onclick: async () => {
           close();
           if (!await confirmBox('ลบรายการนี้?', `“${col.label}” และคะแนนทั้งหมดจะถูกลบ`, 'ลบ')) return;
@@ -1168,7 +1189,8 @@ function openItemMenu(col) {
           await deleteColumn(col.key);
           toast('ลบแล้ว', 'ok');
         }
-      }, withIcon('trash', 'ลบรายการ'))
+      }, withIcon('trash', 'ลบรายการ')),
+      canDelete && h('div', { class: 'hint' }, 'ลบทั้งรายการและคะแนน ย้อนคืนไม่ได้')
     )
   ));
 }

@@ -530,7 +530,7 @@ select {
 @media (max-width: 400px) {
   .att-btn { width: 33px; height: 34px; }
   .page { padding: 12px 10px; }
-  .score-max { display: none; }
+  .score-pass { display: none; }
 }
 
 /* ── แถบสถิติ ─────────────────────────────────────────────── */
@@ -545,6 +545,13 @@ select {
 .stat.a .stat-num { color: var(--st-late); }
 .stat.b .stat-num { color: var(--st-leave); }
 .stat.r .stat-num { color: var(--st-miss); }
+/* ตัวเลขเตือนที่กดไปดูรายชื่อได้ */
+.stat-go { display: block; width: 100%; text-align: left; cursor: pointer; transition: box-shadow .15s, transform .06s; }
+.stat-go:hover { box-shadow: var(--sh-2); }
+.stat-go:active { transform: scale(.985); }
+.stat-go-ar { color: var(--ink-3); font-weight: 700; }
+/* ปลายทางของตัวเลขเตือน — เลื่อนมาแล้วหัวการ์ดไม่จมใต้แถบหัวที่ตรึงไว้ */
+#rep-watch { scroll-margin-top: calc(var(--header-h) + 12px); }
 
 /* ── ชิป / ป้าย ───────────────────────────────────────────── */
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
@@ -1083,8 +1090,39 @@ table.grid thead th.total-h { background: var(--bar); color: var(--bar-ink); }
 table.grid thead th.total-h div { color: var(--bar-ink-2) !important; }
 table.grid td.total { background: var(--accent-soft) !important; color: var(--ink); }
 .dot-pend { color: var(--st-late); font-weight: 700; margin-left: 1px; }
-.sgs-note { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm);
-  color: var(--ink-2); margin-top: 10px; line-height: 1.6; }
+.sgs-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; font-size: var(--fs-sm);
+  color: var(--ink-2); margin-top: 12px; line-height: 1.6; }
+
+/* ── หน้าสรุป: แถบคัดลอกไปวางใน SGS ทีละช่อง (งานหลักของหน้านี้ จึงอยู่บนสุด) ── */
+.sgs-hand-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sgs-strip-lbl {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin: 16px 0 8px; font-size: var(--fs-md);
+}
+.sgs-strip-lbl span { font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sgs-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }
+.sgs-copy {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 7px;
+  align-items: center; text-align: left; min-height: 52px; padding: 8px 10px;
+  border-radius: var(--r-1); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft); color: var(--accent-ink);
+  transition: background .15s, border-color .15s, transform .06s;
+}
+.sgs-copy svg { grid-row: 1 / span 2; width: 18px; height: 18px; }
+.sgs-copy-no { font-weight: 700; font-size: var(--fs-base); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sgs-copy-sub { font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.3; white-space: nowrap; }
+.sgs-copy:hover { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.sgs-copy:active { transform: scale(.97); }
+.sgs-copy[data-done="1"] { background: var(--surface-2); border-color: var(--line); color: var(--ink-2); }
+.sgs-copy[data-done="1"] svg { color: var(--st-ok); }
+.sgs-help { margin-top: 10px; font-size: var(--fs-sm); color: var(--ink-2); }
+.sgs-help summary {
+  cursor: pointer; width: fit-content; font-weight: 600; color: var(--accent-ink);
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent-ink) 35%, transparent);
+  text-underline-offset: 3px; border-radius: var(--r-xs);
+}
+.sgs-help ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; line-height: 1.6; max-width: 70ch; }
+.sgs-help b { color: var(--ink); font-weight: 600; }
 
 /* โหมดกรอก SGS ทีละคน */
 .fill-card { background: var(--surface); border-radius: var(--r-2); padding: 16px; }
@@ -1108,7 +1146,7 @@ table.grid td.total { background: var(--accent-soft) !important; color: var(--in
 .gradebars { display: flex; align-items: flex-end; gap: 8px; height: 78px; }
 .gcol { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; justify-content: flex-end; }
 .gcol-n { font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.gcol-bar { width: 100%; background: var(--accent); border-radius: var(--r-xs); min-height: 4px; }
+.gcol-bar { width: 100%; background: var(--accent); border-radius: var(--r-xs); min-height: 6px; }
 .gcol-bar.warn { background: var(--st-late); }
 .gcol-bar.bad  { background: var(--st-miss); }
 .gaxis { display: flex; gap: 8px; margin-top: 8px; font-size: var(--fs-xs); color: var(--ink-3); }
@@ -2014,7 +2052,10 @@ kbd {
 /* ── ช่องคะแนน ──
    เปลี่ยนเป็น type="text" + inputmode="decimal" แล้ว (ได้แป้นตัวเลขเหมือนเดิม)
    ไม่มีลูกศรขึ้นลงมาทับคำว่า "ไม่ส่ง" และหมุนล้อเมาส์ผ่านแล้วคะแนนไม่เปลี่ยนเอง */
-.score-inp::placeholder { font-size: var(--fs-xs); font-weight: 600; color: var(--st-miss); opacity: 1; }
+.score-inp::placeholder { font-size: var(--fs-sm); font-weight: 500; color: var(--ink-3); opacity: 1; }
+.score-inp.miss::placeholder { font-size: var(--fs-xs); font-weight: 600; color: var(--st-miss); }
+/* PC มี "/5" ข้างช่องอยู่แล้ว ไม่ต้องซ้ำในช่อง */
+@media (min-width: 900px) { .score-inp:not(.miss)::placeholder { color: transparent; } }
 
 /* ── กราฟเกรด: ขั้นที่ไม่มีใครได้ ── */
 .gcol.zero .gcol-n   { color: var(--ink-2); }   /* เดิมจาง .6 = 3.6:1 ไม่ผ่าน · แท่งว่างบอกว่าเป็นศูนย์อยู่แล้ว */
@@ -2065,6 +2106,11 @@ kbd {
   font: inherit; color: inherit; text-align: inherit; cursor: pointer; border-radius: var(--r-sm);
 }
 .th-copy:hover { text-decoration: underline; text-underline-offset: 3px; }
+.th-copy-head { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.th-copy-head svg { width: 12px; height: 12px; opacity: .75; }
+/* ป้ายรอง (งาน1/สอบ1) — เดิม 11px จางลงอีก วรรณยุกต์ไทยบนพื้นเข้มอ่านยาก */
+.th-copy-sub { font-weight: 500; font-size: var(--fs-xs); color: var(--bar-ink-2, inherit); }
+#print-area .th-copy svg { display: none; }
 /* สไตล์เฉพาะหน้าของนักเรียน — ต่อยอดจาก styles.css (ใช้ตัวแปรสีชุดเดียวกัน) */
 
 .stu-wrap { max-width: 620px; margin: 0 auto; padding: 16px 14px 40px; }
@@ -2566,7 +2612,7 @@ button.todo-item:hover { background: var(--surface-2); }
 <div id="boot" class="boot">
   <div class="boot-mark">A<span>✓</span></div>
   <div class="boot-title">ผลการเรียนของฉัน</div>
-  <div class="boot-ver">v3.22.1</div>
+  <div class="boot-ver">v3.23.0</div>
   <div class="boot-spin"></div>
 </div>
 

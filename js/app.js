@@ -54,7 +54,7 @@ function topAlert() {
     return { level: 'err', text: `น้ำหนักคะแนนรวม ${sum} ไม่เท่ากับ 100` };
   }
   if (state.classes.length && !String(state.config.mid_date || '').trim()) {
-    return { level: 'warn', text: 'ยังไม่ได้ตั้งวันสอบกลางภาค — คะแนนอาจลงผิดช่วง' };
+    return { level: 'warn', text: 'ยังไม่ได้ตั้งวันสอบกลางภาค · คะแนนอาจลงผิดช่วง' };
   }
   return null;
 }
@@ -196,7 +196,8 @@ function syncBits() {
   const online = navigator.onLine;
   // จำนวนที่ค้างส่งย้ายไปอยู่ในป้ายสถานะการบันทึก (refreshSaveState) ซึ่งเห็นได้ทุกหน้า
   return [
-    !online && h('span', { class: 'sync-pill off' }, 'ออฟไลน์'),
+    !online && h('span', { class: 'sync-pill off' }, 'ออฟไลน์')
+,
     // ตัวเลขที่เห็นมาจากสำเนาในเครื่อง ยังไม่ได้คุยกับชีตรอบนี้
     // เดิมมี state.stale แต่ไม่เคยเอามาแสดง ครูจึงแยกไม่ออกว่ากำลังดูของสดหรือของเก่า
     online && state.stale && h('span', {
@@ -290,6 +291,7 @@ function appbar() {
     h('button', {
       class: 'icon-btn', title: 'ตั้งค่า', 'aria-label': 'ตั้งค่า',
       'data-on': state.view === 'settings' ? '1' : '0',
+      'aria-current': state.view === 'settings' ? 'page' : null,   // ไปหน้าตั้งค่า ไม่ใช่สวิตช์
       onclick: () => go(state.view === 'settings' ? 'home' : 'settings')
     }, icon('gear'))
   );
