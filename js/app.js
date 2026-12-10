@@ -602,13 +602,32 @@ function watchUpdate(reg) {
     });
   } catch (e) {}
 
-  const offer = (worker) => toast('มีเวอร์ชันใหม่พร้อมใช้', '', 12000, {
-    label: 'รีเฟรช',
-    onclick: () => { wantReload = true; try { worker.postMessage('skipWaiting'); } catch (e) {} }
-  });
+  let offeredAt = 0;
+  const offer = (worker) => {
+    offeredAt = Date.now();
+    toast('มีเวอร์ชันใหม่พร้อมใช้', '', 12000, {
+      label: 'รีเฟรช',
+      onclick: () => { wantReload = true; try { worker.postMessage('skipWaiting'); } catch (e) {} }
+    });
+  };
 
   // เข้าหน้ามาแล้วเจอของใหม่ค้างรออยู่ตั้งแต่รอบก่อน
   if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+
+  /* สลับกลับมาเปิดแอป = เช็คของใหม่อีกรอบ
+   * เบราว์เซอร์เช็ค sw.js เองแค่ตอนโหลดหน้าใหม่ แต่บนมือถือแอปค้างอยู่เบื้องหลังเป็นวัน ๆ
+   * สลับกลับมาก็ไม่ได้โหลดหน้า ครูจึงติดอยู่กับโค้ดเก่าทั้งที่ออกเวอร์ชันใหม่ไปแล้ว (เจอจริง 3.23.0)
+   * · มีของใหม่รออยู่แล้วแต่แถบแจ้งหายไปก่อนจะเห็น = บอกซ้ำ (ไม่ถี่กว่านาทีละครั้ง)
+   * · เช็คกับเซิร์ฟเวอร์ไม่ถี่กว่า 5 นาทีละครั้ง ไม่เปลืองเน็ตตอนสลับแอปไปมา */
+  let checkedAt = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !navigator.serviceWorker.controller) return;
+    const now = Date.now();
+    if (reg.waiting) { if (now - offeredAt > 60000) offer(reg.waiting); return; }
+    if (now - checkedAt < 5 * 60000) return;
+    checkedAt = now;
+    reg.update().catch(() => {});
+  });
 
   reg.addEventListener('updatefound', () => {
     const w = reg.installing;
