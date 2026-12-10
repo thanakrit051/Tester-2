@@ -8,6 +8,7 @@ import { state, emit, loadClass, ensureColumn, setCells, getCell, deleteColumn, 
 import { BUCKETS, NOT_SUBMITTED, RETAKE_KINDS, parseWork, formatWork, formatRetake, passMarkOf, passOf, blankMissCols, effectiveRaw } from '../score.js';
 import { serverInfo } from '../api.js';
 import { serverSupports } from '../version.js';
+import { gradebook } from './gradebook.js';
 
 /**
  * ดีไซน์แยก "ชนิดของคะแนน" กับ "ช่วง" ออกจากกัน (หน้า 03)
@@ -29,6 +30,9 @@ const ui = {
   phase: 1,          // ช่วง 1 = ก่อนกลางภาค · 2 = หลังกลางภาค
   open: null,        // key ของชิ้นงานที่กำลังกรอก (โหมดรายชิ้นงาน)
   by: 'item',        // 'item' = กรอกทีละชิ้นงาน · 'student' = กรอกทีละคน
+  /* หน้าแรกของแท็บเป็นตารางรวมทั้งห้อง (สมุดคะแนน) แทนรายการงาน — จำไว้ในเครื่อง
+   * ไม่ใช่หน้าย่อยในประวัติ: ตัวจัดเส้นทางเก็บได้ชั้นเดียว เปิดชิ้นงานจากตารางแล้วกดย้อนกลับต้องกลับมาที่ตาราง */
+  grid: (() => { try { return localStorage.getItem('ac.workGrid') === '1'; } catch (e) { return false; } })(),
   si: 0,             // ลำดับนักเรียนในโหมดรายคน
   q: ''              // คำค้น "ไปที่เลขที่/ชื่อ" ในหน้ากรอก
 };
@@ -150,7 +154,7 @@ export function viewWork() {
       h('div', { class: 'empty-icon' }, icon('users')), 'ห้องนี้ยังไม่มีรายชื่อนักเรียน'));
   }
   const col = openCol();
-  if (!col) return listScreen();
+  if (!col) return ui.grid ? gridScreen() : listScreen();
   return ui.by === 'student' ? studentScreen(col) : gradeScreen(col);
 }
 
@@ -303,6 +307,27 @@ function openItemPicker(cur) {
 
 // ── หน้ารายการ ──────────────────────────────────────────────
 
+/** สลับหน้าแรกของแท็บ: รายการงานทีละถัง ↔ ตารางรวมทั้งห้อง (สมุดคะแนน) */
+function viewSeg() {
+  const set = (v) => {
+    ui.grid = v;
+    try { localStorage.setItem('ac.workGrid', v ? '1' : '0'); } catch (e) { /* โหมดส่วนตัว — แค่ไม่จำ */ }
+    emit();
+  };
+  return h('div', { class: 'seg seg-inline work-view-seg', role: 'group', 'aria-label': 'มุมมอง' },
+    h('button', { 'data-on': ui.grid ? '0' : '1', 'aria-pressed': ui.grid ? 'false' : 'true', onclick: () => set(false) },
+      withIcon('doc', 'รายการงาน')),
+    h('button', { 'data-on': ui.grid ? '1' : '0', 'aria-pressed': ui.grid ? 'true' : 'false', onclick: () => set(true) },
+      withIcon('table', 'ตารางรวม')));
+}
+
+/** สมุดคะแนน — ทั้งห้องทุกชิ้นงานในตารางเดียว (js/views/gradebook.js) */
+function gridScreen() {
+  return h('div', { class: 'page page-wide' },
+    viewSeg(),
+    gradebook({ openItem: (c) => { ui.open = c.key; ui.by = 'item'; emit(); } }));
+}
+
 function listScreen() {
   const S = settings();
   const cols = columnsIn(curBucket().id);
@@ -312,6 +337,7 @@ function listScreen() {
   // กลางภาค/ปลายภาค: สอบครั้งเดียว ไม่มีปุ่มเพิ่ม · ยังไม่มีช่องก็กดกรอกได้เลย (สร้างให้ตอนกด)
   if (isFixedKind(b.kind)) {
     return h('div', { class: 'page' },
+      viewSeg(),
       bucketBar(),
       h('div', { class: 'card' },
         h('div', { style: { fontWeight: '700' } }, b.label),
@@ -330,6 +356,7 @@ function listScreen() {
   }
 
   return h('div', { class: 'page' },
+    viewSeg(),
     bucketBar(),
 
     h('div', { class: 'card', style: { display: 'flex', alignItems: 'center', gap: '10px' } },
