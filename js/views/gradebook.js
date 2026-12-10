@@ -75,6 +75,14 @@ function cellFace(col, raw, blankMiss) {
   return { tone: '', node: nf(w.score), say: `ได้ ${nf(w.score)} จาก ${col.max}` };
 }
 
+/** ชื่อ / นามสกุล แยกกัน — จอแคบแสดงแค่ชื่อต้น (คนในห้องเดียวกันชื่อซ้ำยังมีเลขที่กำกับ) */
+function nameParts(full) {
+  const s = String(full || '').trim();
+  const i = s.indexOf(' ');
+  if (i < 0) return s;
+  return [h('span', { class: 'gb-first' }, s.slice(0, i)), h('span', { class: 'gb-last' }, s.slice(i))];
+}
+
 const sumText = (r, id) => (r['_has_' + id] ? nf(r[id]) : '—');
 
 /** ตัวนับท้ายคอลัมน์: งาน = ส่งแล้วกี่คน · ข้อสอบ = กรอกแล้วกี่คน */
@@ -178,7 +186,9 @@ export function gradebook({ openItem } = {}) {
     const tr = h('tr', { 'data-sid': r.sid, class: needsChase(r) ? 'gb-chase' : '' },
       h('td', { class: 'sticky-l c-no num' }, r.no),
       h('td', { class: 'sticky-l c-name', title: r.flag || null },
-        h('span', { class: 'gb-name' }, r.name),
+        // มือถือซ่อนคอลัมน์ # และนามสกุล (ดู CSS) — เลขที่ย้ายมาอยู่หน้าชื่อ ให้ช่องงานได้จอมากขึ้น
+        h('span', { class: 'gb-no' }, r.no),
+        h('span', { class: 'gb-name' }, nameParts(r.name)),
         r.grade === 'มส' && h('span', { class: 'badge r gb-badge' }, 'มส')),
       lay.map(x => (x.type === 'item' ? itemCell(r, x, ri, ci++) : sumCell(r, x))),
       h('td', { class: 'gb-totaltd', 'data-total': '1' }, r.dataN ? nf(r.total) : '—'));
@@ -380,14 +390,15 @@ export function gradebook({ openItem } = {}) {
 
   const bar = h('div', { class: 'gb-bar' },
     h('div', { class: 'seg seg-inline', role: 'group', 'aria-label': 'ช่วงที่กางดู' },
-      [[1, 'ก่อนกลางภาค'], [2, 'หลังกลางภาค'], ['all', 'ทั้งเทอม']].map(([v, l]) => h('button', {
+      // มือถือตัด "ภาค" ท้ายคำ ให้ปุ่มช่วงกับปุ่มต้องตามอยู่แถวเดียวกัน ตารางจะได้ขึ้นมาสูงขึ้น
+      [[1, 'ก่อนกลาง', 'ภาค'], [2, 'หลังกลาง', 'ภาค'], ['all', 'ทั้งเทอม', '']].map(([v, l, tail]) => h('button', {
         'data-on': half === v ? '1' : '0', 'aria-pressed': half === v ? 'true' : 'false',
         onclick: () => setHalf(v)
-      }, l))),
+      }, l, tail && h('span', { class: 'gb-long' }, tail)))),
     h('button', {
       class: 'chip gb-only', 'data-on': gb.only ? '1' : '0', 'aria-pressed': gb.only ? 'true' : 'false',
       onclick: () => { gb.only = !gb.only; rerender(); }
-    }, `ต้องตาม ${chaseN} คน`));
+    }, `ต้องตาม ${chaseN}`, h('span', { class: 'gb-long' }, ' คน')));
 
   const legend = h('div', { class: 'gb-legend' },
     h('span', null, h('span', { class: 'gb-key', 'data-tone': 'ok' }, icon('check')), 'ส่งเต็ม'),

@@ -2193,6 +2193,39 @@ table.gb tfoot td.gb-avg { background: var(--surface-3); }
 .gb-key-row { background: color-mix(in srgb, var(--st-miss) 12%, var(--surface)); box-shadow: inset 3px 0 0 var(--st-miss); }
 .gb-tip { color: var(--ink-3); }
 @media print { .gb-bar, .gb-legend, .work-view-seg { display: none; } }
+
+/* สมุดคะแนนบนมือถือ — เดิมคอลัมน์ # + ชื่อเต็มกินจอไปเกือบครึ่ง เห็นงานแค่ 2–3 ช่อง
+   ซ่อน # (เลขที่ย้ายไปหน้าชื่อ) · เหลือแค่ชื่อต้น · ตารางชิดขอบจอ · ช่องแคบลงเหลือ 44px (ยังแตะได้) */
+table.gb .gb-no { display: none; }
+@media (max-width: 899px) {
+  .gb-wrap { margin-inline: -14px; border-radius: 0; border-inline: 0; max-height: 78dvh; }
+  table.gb { --c-no-w: 0px; }
+  table.gb .c-no { display: none; }
+  table.gb .c-name { min-width: 0; width: 92px; max-width: 92px; padding: 0 6px; font-size: var(--fs-sm); }
+  table.gb .gb-no { display: inline-block; min-width: 18px; margin-right: 3px; color: var(--ink-3); font-size: var(--fs-2xs); font-weight: 600; vertical-align: middle; }
+  table.gb tr.gb-chase .gb-no { color: var(--st-miss); font-weight: 800; }
+  table.gb .gb-name { max-width: calc(100% - 22px); }
+  table.gb .gb-last, table.gb .gb-badge { display: none; }
+  table.gb .gb-foot-lbl { font-size: var(--fs-2xs); white-space: normal; line-height: 1.2; }
+  .gb-c, table.gb .gb-hbtn { min-width: 44px; }
+  .gb-c { padding: 0 2px; }
+  table.gb th.gb-sum, table.gb td.gb-sumtd, table.gb td.gb-avg { min-width: 44px; }
+  table.gb td.gb-sumtd { padding: 0 4px; }
+  table.gb td.gb-totaltd { padding: 0 6px; }
+  table.gb th.gb-total { min-width: 48px; }
+  table.gb .gb-h { max-width: 56px; font-size: var(--fs-2xs); }
+  table.gb thead tr.gb-sub th { padding: 4px 2px; }
+  table.gb thead tr.group th { padding: 6px 4px; }
+}
+@media (max-width: 899px) {
+  .gb-long { display: none; }
+  .gb-bar { flex-wrap: nowrap; gap: 6px; }
+  .gb-bar .seg-inline { flex: 1 1 auto; min-width: 0; }
+  .gb-bar .seg-inline button { padding: 8px 10px; }
+  .gb-bar .chip { flex: none; padding-inline: 12px; }
+  .work-view-seg { margin-bottom: 10px; }
+}
+@media (max-width: 400px) { .gb-wrap { margin-inline: -10px; } .gb-bar .seg-inline button { padding: 8px 8px; } }
 /* สไตล์เฉพาะหน้าของนักเรียน — ต่อยอดจาก styles.css (ใช้ตัวแปรสีชุดเดียวกัน) */
 
 .stu-wrap { max-width: 620px; margin: 0 auto; padding: 16px 14px 40px; }
@@ -2694,7 +2727,7 @@ button.todo-item:hover { background: var(--surface-2); }
 <div id="boot" class="boot">
   <div class="boot-mark">A<span>✓</span></div>
   <div class="boot-title">ผลการเรียนของฉัน</div>
-  <div class="boot-ver">v3.24.0</div>
+  <div class="boot-ver">v3.24.1</div>
   <div class="boot-spin"></div>
 </div>
 
