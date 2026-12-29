@@ -246,6 +246,14 @@ function remember(jobs) {
   for (const job of jobs) acked.push({ seq: ++ackSeq, at: now, job });
 }
 
+/** รหัสคอลัมน์ที่คำสั่ง addColumn จะสร้าง — ต้องตรงกับ makeColumnSpec ใน state.js */
+function addedKey(p) {
+  const kind = String(p.kind || '').toUpperCase();
+  const half = kind === 'MID' ? 1 : kind === 'FIN' ? 2 : (Number(p.half) || 1);
+  const id = kind === 'ATT' ? `${String(p.date).replace(/-/g, '')}-${Number(p.period) || 1}` : p.id;
+  return `${kind}|${half}|${id}`;
+}
+
 let flushing = false;
 
 /** ส่งงานค้างทั้งหมดเป็น batch เดียว */
@@ -268,6 +276,10 @@ export async function flush() {
     const okIds = new Set();
     const failed = [];
     const dropped = [];   // [{ classId, n }] ช่องที่ชีตรับคำสั่งแต่หาที่เขียนไม่เจอ
+    const retry = [];     // ของที่ต้องส่งใหม่ เรียงตามลำดับเดิม
+    /* คอลัมน์ที่สร้างไม่สำเร็จในก้อนนี้ — คะแนนที่ตามมาชีตตอบ ok แต่เขียน 0 ช่อง
+     * เดิมถือว่าส่งแล้วจึงทิ้งจากคิว พอสร้างคอลัมน์ได้ในรอบถัดไปก็เหลือแต่งานเปล่า ๆ */
+    const noColumn = new Set();
     ops.forEach((o, i) => {
       const r = results[i];
       if (r && r.ok) {
@@ -275,19 +287,27 @@ export async function flush() {
         // setCells ตอบจำนวนช่องที่เขียนลงจริง — น้อยกว่าที่ส่งไป = มีช่องตกหล่นเงียบ ๆ
         // (ช่องที่ซ้ำกันถูกรวมไว้ตั้งแต่ตอนต่อคิวแล้ว จำนวนจึงเทียบกันตรง ๆ ได้)
         const w = r.data && r.data.written;
-        const want = ((o.payload && o.payload.cells) || []).length;
-        if (o.action === 'setCells' && typeof w === 'number' && w < want) {
-          dropped.push({ classId: o.payload.classId, n: want - w });
+        const cells = (o.payload && o.payload.cells) || [];
+        if (o.action === 'setCells' && typeof w === 'number' && w < cells.length) {
+          const wait = cells.filter(c => noColumn.has(o.payload.classId + '\0' + c.key));
+          if (wait.length) {
+            const { sending, ...rest } = o;
+            retry.push({ ...rest, payload: { ...o.payload, cells: wait } });
+          }
+          const n = cells.length - w - wait.length;
+          if (n > 0) dropped.push({ classId: o.payload.classId, n });
         }
         return;
       }
-      failed.push({ ...o, error: (r && r.error) || 'เซิร์ฟเวอร์ตอบกลับไม่ครบ' });
+      const error = (r && r.error) || 'เซิร์ฟเวอร์ตอบกลับไม่ครบ';
+      failed.push({ ...o, error });
+      if (o.action === 'addColumn') noColumn.add(o.payload.classId + '\0' + addedKey(o.payload));
+      // เก็บสาเหตุที่ชีตตอบมาติดไปด้วย — หน้าตรวจสภาพจะได้บอกได้ว่าติดตรงไหน
+      const { sending, ...rest } = o;
+      retry.push({ ...rest, tries: (o.tries || 0) + 1, lastError: error });
     });
 
-    /* งานที่ยังไม่ผ่านต้องกลับไปอยู่หน้าคิว เพื่อรักษาลำดับก่อน-หลังของการแก้ค่า
-     * เก็บสาเหตุที่ชีตตอบมาติดไปด้วย — ถ้าทิ้ง หน้าตรวจสภาพจะบอกได้แค่ "ส่งไม่ผ่าน"
-     * โดยไม่มีทางรู้เลยว่าติดตรงไหน ซึ่งเป็นข้อมูลเดียวที่บอกได้ว่าต้องไปแก้ตรงไหน */
-    const retry = failed.map(({ error, sending, ...o }) => ({ ...o, tries: (o.tries || 0) + 1, lastError: error }));
+    // งานที่ยังไม่ผ่าน (retry) ต้องกลับไปอยู่หน้าคิว เพื่อรักษาลำดับก่อน-หลังของการแก้ค่า
     const sentIds = new Set(ops.map(o => o.id));
     const fresh = queue.all().filter(o => !sentIds.has(o.id));   // ของที่เพิ่งกดระหว่างรอคำตอบ
     // ทำพร้อมกันในจังหวะเดียว ไม่มีช่วงที่งานหายจากคิวแล้วแต่ยังไม่ถูกจำ

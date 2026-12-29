@@ -193,6 +193,34 @@ globalThis.fetch = async () => reply([
   eq(queue.size, 0, 'ก้อนที่ชีตตอบ ok ต้องออกจากคิว');
 }
 
+// ── สร้างคอลัมน์ล้ม → คะแนนที่ตามมาต้องรอ ไม่ใช่หาย ──────────
+queue.clear();
+queue.push('addColumn', { classId: 'c1', kind: 'WORK', half: 1, id: 'w9', label: 'งานใหม่', max: 10 });
+queue.push('setCells', { classId: 'c1', cells: [cell('WORK|1|w9', '01', 8), cell('WORK|1|w9', '02', 9), cell('WORK|1|w1', '01', 5), cell('WORK|1|gone', '01', 5)] });
+globalThis.fetch = async () => reply([{ ok: false, error: 'ชีตขัดข้องชั่วคราว' }, { ok: true, data: { written: 1 } }]);
+{
+  const r = await flush();
+  const all = queue.all();
+  eq(all.map(o => o.action).join(), 'addColumn,setCells', 'คะแนนต้องรอต่อท้ายคำสั่งสร้างงาน');
+  eq(at(all, 1).payload.cells.map(c => c.value).join(), '8,9', 'ต้องรอเฉพาะช่องของงานที่ยังสร้างไม่ได้');
+  eq(at(all, 1).sending, undefined, 'ก้อนที่รอต้องปลดธง sending');
+  eq((r.dropped || []).reduce((a, d) => a + d.n, 0), 1, 'ช่องของงานที่ไม่มีจริงยังต้องรายงานว่าตกหล่น');
+  let sent;
+  globalThis.fetch = async (_u, o) => { sent = JSON.parse(o.body).payload.ops; return reply([{ ok: true, data: {} }, { ok: true, data: { written: 2 } }]); };
+  await flush();
+  eq(sent[1].payload.cells.length, 2, 'รอบถัดไปต้องส่งคะแนนครบ');
+  eq(queue.size, 0, 'ส่งครบแล้วคิวต้องว่าง');
+}
+for (const p of [{ kind: 'ATT', half: 2, date: '2026-12-29', period: 3, k: 'ATT|2|20261229-3' }, { kind: 'FIN', id: 'fin', label: 'ปลายภาค', max: 30, k: 'FIN|2|fin' }]) {
+  queue.clear();
+  const { k, ...payload } = p;
+  queue.push('addColumn', { classId: 'c1', ...payload });
+  queue.push('setCells', { classId: 'c1', cells: [cell(k, '01', 'ม')] });
+  globalThis.fetch = async () => reply([{ ok: false, error: 'x' }, { ok: true, data: { written: 0 } }]);
+  await flush();
+  eq(queue.size, 2, `ค่าของ ${k} ต้องรอด้วย`);
+}
+
 queue.clear();
 if (fails) { console.log('❌ คิวออฟไลน์ไม่ผ่าน ' + fails + ' จุด จาก ' + checked); process.exit(1); }
 console.log('✅ คิวออฟไลน์ผ่านครบ (' + checked + ' ข้อ)');

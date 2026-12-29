@@ -432,6 +432,15 @@ const statusBtnsOf = (col) => (isExam(col)
   : [{ st: 'ok',   label: 'ส่ง',    cls: 'ok' },
      { st: 'late', label: 'ช้า',    cls: 'late' }]);
 
+/* ข้อความของแถวขึ้นได้ทีละอัน และหายทันทีที่แก้ช่องอื่น
+ * "เลิกทำ" ย้อนการแก้ครั้งล่าสุดเสมอ ถ้าอันเก่าค้างอยู่ กดแล้วจะไปย้อนคะแนนของคนอื่น
+ * และไล่กดเร็ว ๆ หลายคนข้อความจะซ้อนกันบังรายชื่อ */
+let closeRowToast = () => {};
+function rowToast(...args) {
+  closeRowToast();
+  closeRowToast = toast(...args);
+}
+
 /**
  * แถวกรอกหนึ่งช่อง (นักเรียน 1 คน × ชิ้นงาน 1 ชิ้น)
  * ใช้ร่วมกันทั้งโหมดรายชิ้นงานและรายคน — เขียนค่าแล้วอัปเดตเฉพาะแถวนี้
@@ -443,6 +452,7 @@ const statusBtnsOf = (col) => (isExam(col)
  */
 function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
   const W = words(col);
+  const who = s.name || 'เลขที่ ' + s.no;
 
   /* ค่าที่ใช้ไม่ได้ (เกินเต็ม · ติดลบ · ไม่ใช่ตัวเลข) = ไม่บันทึก ช่องแดงค้างพร้อมบอกเหตุใต้แถว
    * เดิมเกินเต็มถูกปัดเป็นคะแนนเต็มเงียบ ๆ (มีแค่ toast) — พิมพ์ 77 แทน 7 ในงานเต็ม 10
@@ -485,7 +495,12 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
     oninput: () => { if (inp.classList.contains('bad') && !problem(norm(inp.value))) showErr(''); },
     onchange: (e) => {
       const v = norm(e.target.value);
-      if (v === '') { showErr(''); return apply('none'); }
+      if (v === '') {
+        showErr('');
+        if (parseWork(getCell(col.key, s.sid)).status === 'none') return;
+        apply('none');
+        return rowToast(`ล้างแล้ว · ${who}`, '', 5000, undoAction());
+      }
       const msg = problem(v);
       if (msg) return showErr(msg);
       showErr('');
@@ -510,7 +525,7 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
        * กด "สอบแล้ว" พลาดทีเดียว คะแนนครั้งแรกกับคะแนนซ่อมจะหายพร้อมกัน
        * (ในกล่องมีปุ่มยกเลิกสอบซ่อมให้อยู่แล้ว ถ้าตั้งใจจะเอาออกจริง) */
       if (b.st === 'retake' || now.retake) return openRetake(col, s, paint);
-      apply(now.status === b.st ? 'none' : b.st);
+      tapStatus(b, now);
     }
   }, b.label));
 
@@ -518,9 +533,41 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
   const group = h('div', { class: 'st-group', role: 'group', 'aria-label': `สถานะ ${s.name || 'เลขที่ ' + s.no}` }, btns);
 
   function write(value) {
+    closeRowToast();
     setCells([{ key: col.key, sid: s.sid, value }], { quiet: true });
     paint();
     refreshProgress(col);
+  }
+
+  /**
+   * แตะปุ่มสถานะ — ห้ามทำคะแนนที่กรอกไว้หาย
+   *
+   * พิมพ์คะแนนแล้วปุ่ม "ส่ง" ติดให้เอง เดิมแตะปุ่มที่ติดอยู่ = ล้างค่า
+   * ครูที่พิมพ์ 8 แล้วแตะ "ส่ง" ตามความเคยชินจึงโดนลบคะแนนเงียบ ๆ และชีตก็ว่างตาม
+   * ตอนนี้แตะซ้ำ = คะแนนอยู่ที่เดิม แล้วมีปุ่ม "ล้างคะแนน" แยกให้กดถ้าตั้งใจล้างจริง
+   */
+  function tapStatus(b, now) {
+    if (now.status === b.st) {
+      const classId = state.classId;
+      return rowToast(`${b.label}อยู่แล้ว${b.st === 'miss' ? '' : ` · ได้ ${nf(now.score)}`} · ${who}`, '', 5000, {
+        label: 'ล้างคะแนน',
+        onclick: () => {
+          if (state.classId !== classId) return;   // สลับห้องไปแล้ว อย่าเขียนลงห้องอื่น
+          apply('none');
+          rowToast(`ล้างแล้ว · ${who}`, '', 5000, undoAction());
+        }
+      });
+    }
+    /* สลับ ส่ง ↔ ช้า: คะแนนที่ครูพิมพ์เองอยู่ที่เดิม
+     * เปลี่ยนให้เฉพาะคะแนนที่ปุ่มเติมให้ (เต็ม ↔ เต็มหักส่งช้า) */
+    const auto = now.status === 'late' ? lateScore(col) : col.max;
+    const typed = (now.status === 'ok' || now.status === 'late') && now.score !== auto;
+    if (b.st === 'miss') {
+      apply('miss');
+      if (now.status === 'ok') rowToast(`${b.label} · ${who} · เดิมได้ ${nf(now.score)}`, '', 5000, undoAction());
+      return;
+    }
+    apply(b.st, typed ? now.score : undefined);
   }
 
   function apply(status, score) {

@@ -678,7 +678,10 @@ function writeCells_(sh, cells) {
   });
 
   var written = 0;
-  var first = R_DATA, count = students.length;
+  /* นับถึงแถวจริงของคนสุดท้าย ไม่ใช่จำนวนคน — รายชื่อมีแถวว่างคั่นได้ (ลบชื่อคนย้ายออกแต่ไม่ลบแถว)
+   * เดิมใช้จำนวนคน ช่วงจึงสั้นไป คนท้ายห้องเขียนไม่ลงและคำสั่งทั้งก้อนล้ม */
+  var first = R_DATA;
+  var count = students.length ? students[students.length - 1].row - first + 1 : 0;
   Object.keys(byCol).forEach(function (col) {
     var range = sh.getRange(first, Number(col), count, 1);
     var cur = range.getValues();

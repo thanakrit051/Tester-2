@@ -368,6 +368,17 @@ for (const passRow of [true, false]) {
   eq('เกณฑ์ผ่านยังอยู่ครบ', after.columns.map(c => c.pass), [null, 10]);
 }
 
+// ── 6.1 เขียนคะแนนในห้องที่มีแถวว่างคั่น → ลงครบถึงคนสุดท้าย และลงถูกคน ──
+{
+  const students = [1, 2, 3].map(i => ({ no: String(i), sid: '7100' + i, name: 'น' + i, vals: [''] }));
+  const { grid, notes } = build({ students, cols: [{ key: 'WORK|1|w1', label: 'ใบงาน 1', max: 10 }], holes: [1, 2] });
+  const sh = makeSheet(grid, notes);
+  let n;
+  try { n = ctx.writeCells_(sh, students.map((s, i) => ({ key: 'WORK|1|w1', sid: s.sid, value: 7 + i }))); } catch (e) { n = String(e); }
+  eq('แถวว่างคั่น: เขียนครบทุกคน', n, 3);
+  eq('แถวว่างคั่น: คะแนนลงถูกคน', ctx.readClassBySheet_(sh).values['WORK|1|w1'], { 71001: 7, 71002: 8, 71003: 9 });
+}
+
 // ── 7. แทรก/ลบคอลัมน์ → ระดับชั้น/ห้องต้องไม่หาย ─────────────
 //
 // เคยพลาดมาแล้ว: แถว 2 เก็บข้อมูลห้องไว้ที่ A–H แต่คอลัมน์คะแนนก็เริ่มที่ D

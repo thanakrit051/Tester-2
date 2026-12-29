@@ -96,6 +96,7 @@ export function toast(msg, kind = '', ms = 2400, action = null) {
   const go = () => { since = Date.now(); clearTimeout(timer); timer = setTimeout(remove, left); };
   t.addEventListener('pointerenter', hold); t.addEventListener('pointerleave', go);
   t.addEventListener('focusin', hold); t.addEventListener('focusout', go);
+  return () => { clearTimeout(timer); t.remove(); };   // ปิดทันที
 }
 
 // ── Modal ───────────────────────────────────────────────────
