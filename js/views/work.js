@@ -453,16 +453,25 @@ function fillSgs(root) {
   els.forEach(el => {
     const v = m.get(el.dataset.sgs);
     el.textContent = v == null ? '—' : nf(v);
+    el.classList.toggle('none', v == null);
   });
 }
 
-/** บรรทัดบอกว่าเลขสองตัวต่างกันยังไง — ใช้คำเดียวกันทุกชนิดคะแนน */
-function sgsNote(col) {
+/** ป้ายคู่ "คะแนนดิบ → SGS" — หน้าตาเดียวกันทุกที่ (เหนือรายชื่อ · ฟอร์มแก้ไข) */
+const scorePair = (raw, sgs) => h('span', { class: 'pair tnum' },
+  h('span', { class: 'pair-raw' }, raw), icon('next'), h('span', { class: 'pair-sgs' }, sgs));
+
+/** แถบอธิบายเหนือรายชื่อ — บอกครั้งเดียวตรงนี้ แถวของนักเรียนจึงเหลือแค่ตัวเลข */
+function sgsKey(col) {
   const w = settings().weight[curBucket().id];
   const n = columnsIn(curBucket().id).length;
-  if (n > 1) return `กรอกคะแนนดิบของชิ้นนี้ (เต็ม ${col.max}) · SGS = รวม ${n} รายการในช่องนี้ คิดเป็นเต็ม ${w} ให้แล้ว`;
-  if (col.max === w) return `เต็ม ${col.max} เท่ากับ SGS · กรอกคะแนนที่ได้ลงไปตรง ๆ`;
-  return `กรอกคะแนนดิบ (เต็ม ${col.max}) · SGS = คิดเป็นเต็ม ${w} ให้แล้ว ไม่ต้องเทียบเอง`;
+  const mark = passMarkOf(col, settings());
+  return h('div', { class: 'sgs-key' },
+    scorePair(['คะแนนดิบ เต็ม ', h('b', null, col.max)],
+      [n > 1 ? `SGS รวม ${n} รายการ เต็ม ` : 'SGS เต็ม ', h('b', null, w)]),
+    h('span', { class: 'sgs-key-text' },
+      [n === 1 && col.max === w ? 'เต็มเท่ากัน กรอกตรง ๆ ได้เลย' : 'กรอกคะแนนดิบ แอปคิด SGS ให้',
+       mark !== null ? `ผ่านที่ ${nf(mark)}` : null].filter(Boolean).join(' · ')));
 }
 
 /* ข้อความของแถวขึ้นได้ทีละอัน และหายทันทีที่แก้ช่องอื่น
@@ -639,10 +648,11 @@ function scoreRow(col, s, { head, nextInput, prevInput, sgs } = {}) {
       head || null,
       h('div', { class: 'score-cell' }, inp,
         // จอแคบเหลือแค่ "/10" — เดิมซ่อนทั้งก้อน คะแนนเต็มเห็นแค่บนหัวที่โดนตัดเป็น "…"
-        h('div', { class: 'score-side' },
-          h('span', { class: 'score-max', title: mark === null ? null : `ผ่านที่ ${mark}` },
-            '/' + col.max, mark !== null && h('span', { class: 'score-pass' }, ` · ผ่าน ${mark}`)),
-          sgs && h('span', { class: 'score-sgs', title: sgsNote(col) }, 'SGS ', h('b', { 'data-sgs': String(s.sid) }, '—'))))),
+        // หน้ารายชิ้น: คะแนนเต็ม+เกณฑ์ผ่านอยู่ในแถบเหนือรายชื่อแล้ว ข้างช่องจึงเป็นเลข SGS อย่างเดียว
+        sgs
+          ? h('span', { class: 'sgs-tile tnum' }, h('small', null, 'SGS'), h('b', { 'data-sgs': String(s.sid) }, '—'))
+          : h('span', { class: 'score-max', title: mark === null ? null : `ผ่านที่ ${mark}` },
+              '/' + col.max, mark !== null && h('span', { class: 'score-pass' }, ` · ผ่าน ${mark}`)))),
     group,
     errEl
   );
@@ -788,7 +798,7 @@ function gradeScreen(col) {
     ),
 
     find.el,
-    h('div', { class: 'sgs-note' }, sgsNote(col)),
+    sgsKey(col),
     h('div', { class: 'kbd-hint pc-only-block' },
       h('kbd', null, 'Enter'), ' ช่องถัดไป · ', h('kbd', null, 'Shift'), '+', h('kbd', null, 'Enter'), ' ย้อน · ',
       h('kbd', null, '/'), ' ไปที่เลขที่ · ', h('kbd', null, 'Ctrl'), '+', h('kbd', null, 'Z'), ' เลิกทำ'),
@@ -797,7 +807,7 @@ function gradeScreen(col) {
     h('div', { class: 'work-list' + (isExam(col) ? '' : ' st2') },
       h('div', { class: 'work-thead' },
         h('div', null, 'เลขที่'), h('div', null, 'ชื่อ-นามสกุล'),
-        h('div', null, isExam(col) ? 'สถานะการสอบ' : 'สถานะการส่ง'), h('div', null, 'คะแนนดิบ · SGS')),
+        h('div', null, isExam(col) ? 'สถานะการสอบ' : 'สถานะการส่ง'), h('div', { class: 'th-pair' }, h('span', null, 'คะแนนดิบ'), h('span', null, 'SGS'))),
       rows),
 
     // ── ท้ายรายชื่อ (มือถือ): กรอกคนที่ไม่ปกติไล่ลงมาจนสุด แล้วเติมที่เหลือทีเดียว ──
@@ -942,7 +952,7 @@ function studentScreen(col) {
         h('div', { style: { fontSize: 'var(--fs-xs)', color: 'var(--ink-3)', marginTop: '1px' } },
           `${words(col).done} ${done} จาก ${cols.length} ชิ้น`)),
       h('div', { style: { textAlign: 'right' } },
-        h('div', { class: 'tnum', 'data-sgs': String(s.sid), style: { fontSize: 'var(--fs-xl)', fontWeight: '700' } }, '—'),
+        h('div', { class: 'tnum sgs-big', 'data-sgs': String(s.sid) }, '—'),
         h('div', { style: { fontSize: 'var(--fs-xs)', color: 'var(--ink-2)' } }, 'SGS เต็ม ' + S.weight[b.id]))),
 
     h('div', { class: 'work-list by-student' + (isExam(col) ? '' : ' st2') }, rows),
@@ -1064,12 +1074,15 @@ function openItemForm(edit) {
   const hints = () => {
     const m = Number(max.value) || 0, p = Number(pass.value) || 0;
     const half = Math.floor(m / 2);
-    maxHint.textContent = (!(m > 0) ? 'ใส่คะแนนเต็มของข้อสอบหรือใบงานจริง'
+    const text = (!(m > 0) ? 'ใส่คะแนนเต็มของข้อสอบหรือใบงานจริง'
       : others ? `ใส่คะแนนเต็มจริงของชิ้นนี้ · ระบบรวมทุกรายการในช่องนี้ แล้วคิดเป็น SGS เต็ม ${w} ให้เอง`
       : m === w ? `เต็ม ${m} เท่ากับ SGS · กรอกคะแนนที่ได้ลงไปตรง ๆ`
-      : `กรอกคะแนนดิบเต็ม ${m} · ระบบคิดเป็น SGS เต็ม ${w} ให้เอง เช่น ได้ ${half} = SGS ${nf2(half / m * w)}`)
+      : `กรอกคะแนนดิบเต็ม ${m} · ระบบคิดเป็น SGS เต็ม ${w} ให้เอง`)
       + (graded && m > 0 && m !== edit.max
         ? ` · กรอกไว้แล้ว ${graded} คน: คะแนนดิบไม่เปลี่ยน แต่ SGS จะคิดใหม่จากเต็ม ${m}` : '');
+    maxHint.replaceChildren(text);
+    if (m > 0 && !others && m !== w) maxHint.append(h('div', { class: 'pair-ex' }, 'เช่น ',
+      scorePair(['ได้ ', h('b', null, half)], ['SGS ', h('b', null, nf2(half / m * w))])));
     passHintEl.textContent = (p > 0 && m > 0 ? `${nf2(p)} จาก ${m} = ${nf2(p / m * 100)}% · ` : '') + passHint(m);
   };
   max.oninput = hints; pass.oninput = hints;

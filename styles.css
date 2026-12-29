@@ -493,12 +493,27 @@ select {
 /* ต่ำกว่าเกณฑ์ผ่าน — ต้องเห็นต่างจาก .filled ชัด ๆ ตั้งแต่ตอนกรอก
    ใช้พื้นหลังด้วย ไม่ใช่แค่ขอบ เพราะช่องนี้เล็กมากบนมือถือ */
 .score-inp.below  { border-color: var(--red); color: var(--red); background: var(--red-soft); }
-.score-side { min-width: 66px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap; line-height: 1.35; }
 .score-max { font-size: var(--fs-xs); color: var(--ink-3); }
-/* คะแนนที่คำนวณแล้ว — อยู่ข้างคะแนนดิบเสมอ ครูเห็นสองเลขคู่กันทุกหน้ากรอก */
-.score-sgs { font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.score-sgs b { font-size: var(--fs-sm); color: var(--ink); }
-.sgs-note { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; margin: 8px 4px; }
+/* คะแนนที่คำนวณแล้ว (SGS) — แผ่นสีอ่อนข้างช่องคะแนนดิบ: ช่องมีขอบ = พิมพ์ได้ · แผ่นไม่มีขอบ = แอปคิดให้ */
+.sgs-tile {
+  min-width: 56px; padding: 4px 6px; border-radius: var(--r-1); text-align: center;
+  display: flex; flex-direction: column; justify-content: center; line-height: 1.25;
+  background: var(--accent-soft); color: var(--accent-ink);
+}
+.sgs-tile small { font-size: var(--fs-2xs); }
+.sgs-tile b { font-size: var(--fs-base); font-weight: 700; }
+.sgs-tile b.none { font-weight: 400; color: var(--ink-3); }
+.sgs-big { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.2; color: var(--accent-ink); }
+.sgs-big.none { color: var(--ink-3); }
+.sgs-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0;
+  padding: 10px 12px; background: var(--surface); border-radius: var(--r-2); }
+.sgs-key-text { font-size: var(--fs-sm); color: var(--ink-2); }
+.pair { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); white-space: nowrap; }
+.pair svg { width: 16px; height: 16px; color: var(--ink-3); flex: none; }
+.pair-raw, .pair-sgs { padding: 4px 10px; border-radius: var(--r-sm); }
+.pair-raw { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+.pair-sgs { background: var(--accent-soft); color: var(--accent-ink); }
+.pair-ex { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .miss-btn {
   width: 34px; height: 34px; border-radius: var(--r-1); font-size: var(--fs-base); font-weight: 700;
   background: var(--surface-2); color: var(--ink-3);
@@ -1018,6 +1033,12 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
     border-radius: 0; border-top: 1px solid var(--line);
   }
   .work-list .work-row:nth-child(even) { background: var(--surface-2); }
+  .th-pair { display: flex; gap: 8px; }
+  .th-pair span { width: 64px; text-align: center; }
+  .work-list:not(.by-student) .score-cell { gap: 8px; }
+  .work-list:not(.by-student) .score-inp,
+  .work-list:not(.by-student) .sgs-tile { width: 64px; height: 40px; }
+  .work-list:not(.by-student) .sgs-tile small { display: none; }   /* หัวตารางบอกแล้ว */
   .work-row > .work-head { display: contents; }
   .work-row > .work-head > .stu-no    { grid-column: 1; grid-row: 1; }
   .work-row > .work-head > .work-name { grid-column: 2; grid-row: 1; }
@@ -1054,8 +1075,14 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
   .work-list.st2 .work-row .st-btn      { flex: none; width: 44px; padding: 0; font-size: var(--fs-sm); }
   .work-list.st2 .work-row .score-inp   { width: 52px; }
   .work-list.st2 .work-row .score-max   { display: none; }
-  .work-list.st2 .work-row .score-cell  { flex-direction: column; gap: 2px; }
-  .work-list.st2 .work-row .score-side  { min-width: 0; }
+  /* งานส่ง: ที่แนวนอนไม่พอ แผ่น SGS จึงต่อใต้ช่องคะแนนเป็นชิ้นเดียวกัน */
+  .work-list.st2:not(.by-student) .work-row .score-cell { flex-direction: column; gap: 0; }
+  .work-list.st2:not(.by-student) .work-row .score-inp  { width: 64px; border-radius: var(--r-1) var(--r-1) 0 0; }
+  .work-list.st2 .work-row .sgs-tile {
+    width: 64px; padding: 2px 0; border-radius: 0 0 var(--r-1) var(--r-1);
+    flex-direction: row; align-items: baseline; gap: 4px;
+  }
+  .work-list.st2 .work-row .sgs-tile b { font-size: var(--fs-sm); }
 }
 @media (min-width: 900px) {
   .work-list.st2 .work-thead,
