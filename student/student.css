@@ -228,6 +228,7 @@
 .exam-big { flex: 1; display: flex; align-items: baseline; gap: 4px; }
 .exam-big b { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1.5px; color: var(--lime); }
 .exam-big span { font-size: var(--fs-base); font-weight: 600; color: var(--bar-ink-2); }
+.exam .exam-raw { margin: 0; font-size: var(--fs-sm); color: var(--bar-ink-2); }
 .exam-bar { height: 8px; border-radius: 4px; background: var(--bar-3); overflow: hidden; }
 .exam-bar i { display: block; height: 100%; border-radius: 4px; background: var(--lime); }
 .exam .pass-tag { margin-top: 0; }

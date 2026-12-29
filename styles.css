@@ -493,7 +493,12 @@ select {
 /* ต่ำกว่าเกณฑ์ผ่าน — ต้องเห็นต่างจาก .filled ชัด ๆ ตั้งแต่ตอนกรอก
    ใช้พื้นหลังด้วย ไม่ใช่แค่ขอบ เพราะช่องนี้เล็กมากบนมือถือ */
 .score-inp.below  { border-color: var(--red); color: var(--red); background: var(--red-soft); }
+.score-side { min-width: 66px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap; line-height: 1.35; }
 .score-max { font-size: var(--fs-xs); color: var(--ink-3); }
+/* คะแนนที่คำนวณแล้ว — อยู่ข้างคะแนนดิบเสมอ ครูเห็นสองเลขคู่กันทุกหน้ากรอก */
+.score-sgs { font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.score-sgs b { font-size: var(--fs-sm); color: var(--ink); }
+.sgs-note { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; margin: 8px 4px; }
 .miss-btn {
   width: 34px; height: 34px; border-radius: var(--r-1); font-size: var(--fs-base); font-weight: 700;
   background: var(--surface-2); color: var(--ink-3);
@@ -1003,13 +1008,12 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
 @media (min-width: 900px) {
   .work-list { background: var(--surface); border-radius: var(--r-2); overflow: hidden; box-shadow: var(--sh-1); }
   .work-list .work-thead {
-    display: grid; grid-template-columns: 44px 1fr 260px 96px; gap: 12px;
+    display: grid; grid-template-columns: 44px 1fr 260px 150px; gap: 12px;
     padding: 10px 16px; background: var(--surface-2);
     font-size: var(--fs-xs); color: var(--ink-2); font-weight: 600;
   }
-  .work-list .work-thead > :last-child { text-align: right; }
   .work-list .work-row {
-    display: grid; grid-template-columns: 44px 1fr 260px 96px; gap: 12px;
+    display: grid; grid-template-columns: 44px 1fr 260px 150px; gap: 12px;
     align-items: center; padding: 8px 16px; margin: 0;
     border-radius: 0; border-top: 1px solid var(--line);
   }
@@ -1017,7 +1021,7 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
   .work-row > .work-head { display: contents; }
   .work-row > .work-head > .stu-no    { grid-column: 1; grid-row: 1; }
   .work-row > .work-head > .work-name { grid-column: 2; grid-row: 1; }
-  .work-row > .work-head > .score-cell{ grid-column: 4; grid-row: 1; justify-content: flex-end; }
+  .work-row > .work-head > .score-cell{ grid-column: 4; grid-row: 1; justify-content: flex-start; }
   .work-row > .st-group               { grid-column: 3; grid-row: 1; }
 }
 
@@ -1050,11 +1054,13 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
   .work-list.st2 .work-row .st-btn      { flex: none; width: 44px; padding: 0; font-size: var(--fs-sm); }
   .work-list.st2 .work-row .score-inp   { width: 52px; }
   .work-list.st2 .work-row .score-max   { display: none; }
+  .work-list.st2 .work-row .score-cell  { flex-direction: column; gap: 2px; }
+  .work-list.st2 .work-row .score-side  { min-width: 0; }
 }
 @media (min-width: 900px) {
   .work-list.st2 .work-thead,
-  .work-list.st2 .work-row              { grid-template-columns: 44px 1fr 190px 96px; }
-  .work-list.st2.by-student .work-row   { grid-template-columns: 1fr 190px 96px; }
+  .work-list.st2 .work-row              { grid-template-columns: 44px 1fr 190px 150px; }
+  .work-list.st2.by-student .work-row   { grid-template-columns: 1fr 190px 150px; }
 }
 
 /* ── สรุป SGS ─────────────────────────────────────────────── */
@@ -1381,7 +1387,7 @@ table.grid td.total { background: var(--accent-soft) !important; color: var(--in
 
 /* โหมดรายคน: คอลัมน์แรกเป็นชื่องาน ไม่ใช่เลขที่ จึงต้องกว้างกว่า */
 @media (min-width: 900px) {
-  .work-list.by-student .work-row { grid-template-columns: 1fr 260px 96px; }
+  .work-list.by-student .work-row { grid-template-columns: 1fr 260px 150px; }
   .work-list.by-student .work-row > .work-head > *:first-child { grid-column: 1; grid-row: 1; }
   .work-list.by-student .work-row > .work-head > .score-cell    { grid-column: 3; grid-row: 1; }
   .work-list.by-student .work-row > .st-group                   { grid-column: 2; grid-row: 1; }

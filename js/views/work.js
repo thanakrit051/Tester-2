@@ -5,7 +5,7 @@ import { icon, withIcon } from '../icons.js';
 import { openCopyList } from './chase.js';
 import { undoAction, classSelect, loadingPage } from './common.js';
 import { state, emit, loadClass, ensureColumn, setCells, getCell, deleteColumn, updateColumn, settings, addColumnToMany } from '../state.js';
-import { BUCKETS, NOT_SUBMITTED, RETAKE_KINDS, parseWork, formatWork, formatRetake, passMarkOf, passOf, blankMissCols, effectiveRaw } from '../score.js';
+import { BUCKETS, NOT_SUBMITTED, RETAKE_KINDS, parseWork, formatWork, formatRetake, passMarkOf, passOf, computeClass } from '../score.js';
 import { serverInfo } from '../api.js';
 import { serverSupports } from '../version.js';
 
@@ -432,6 +432,39 @@ const statusBtnsOf = (col) => (isExam(col)
   : [{ st: 'ok',   label: 'ส่ง',    cls: 'ok' },
      { st: 'late', label: 'ช้า',    cls: 'late' }]);
 
+/**
+ * คะแนนที่คำนวณแล้วของช่อง SGS ที่เปิดอยู่ — ครูกรอกคะแนนดิบ แล้วเห็นเลขที่จะลง SGS ข้างกันเลย
+ *
+ * ใช้ computeClass ตัวเดียวกับหน้าสรุป SGS (น้ำหนัก + ปัดเศษตามตั้งค่า) ห้ามคิดเองในหน้านี้
+ * เดิมหน้ารายคนคิดเองแบบไม่ปัดเศษ เลขจึงไม่ตรงกับหน้าสรุป
+ * @returns Map sid → คะแนน SGS (null = ยังไม่มีข้อมูล)
+ */
+function sgsScores() {
+  const id = curBucket().id;
+  const rows = computeClass({ ...state.cls, columns: columnsIn(id) }, settings());
+  return new Map(rows.map(r => [String(r.sid), r['_has_' + id] ? r[id] : null]));
+}
+
+/** เติมเลข SGS ทุกจุดที่อยู่บนจอ — งานส่งแก้คนเดียวกระทบทั้งห้องได้ (ช่องว่างเริ่มนับเป็นไม่ส่ง) */
+function fillSgs(root) {
+  const els = root.querySelectorAll('[data-sgs]');
+  if (!els.length) return;
+  const m = sgsScores();
+  els.forEach(el => {
+    const v = m.get(el.dataset.sgs);
+    el.textContent = v == null ? '—' : nf(v);
+  });
+}
+
+/** บรรทัดบอกว่าเลขสองตัวต่างกันยังไง — ใช้คำเดียวกันทุกชนิดคะแนน */
+function sgsNote(col) {
+  const w = settings().weight[curBucket().id];
+  const n = columnsIn(curBucket().id).length;
+  if (n > 1) return `กรอกคะแนนดิบของชิ้นนี้ (เต็ม ${col.max}) · SGS = รวม ${n} รายการในช่องนี้ คิดเป็นเต็ม ${w} ให้แล้ว`;
+  if (col.max === w) return `เต็ม ${col.max} เท่ากับ SGS · กรอกคะแนนที่ได้ลงไปตรง ๆ`;
+  return `กรอกคะแนนดิบ (เต็ม ${col.max}) · SGS = คิดเป็นเต็ม ${w} ให้แล้ว ไม่ต้องเทียบเอง`;
+}
+
 /* ข้อความของแถวขึ้นได้ทีละอัน และหายทันทีที่แก้ช่องอื่น
  * "เลิกทำ" ย้อนการแก้ครั้งล่าสุดเสมอ ถ้าอันเก่าค้างอยู่ กดแล้วจะไปย้อนคะแนนของคนอื่น
  * และไล่กดเร็ว ๆ หลายคนข้อความจะซ้อนกันบังรายชื่อ */
@@ -450,7 +483,7 @@ function rowToast(...args) {
  * @param nextInput ฟังก์ชันหาช่องถัดไปตอนกด Enter
  * @param prevInput ฟังก์ชันหาช่องก่อนหน้าตอนกด Shift+Enter
  */
-function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
+function scoreRow(col, s, { head, nextInput, prevInput, sgs } = {}) {
   const W = words(col);
   const who = s.name || 'เลขที่ ' + s.no;
 
@@ -606,8 +639,10 @@ function scoreRow(col, s, { head, nextInput, prevInput } = {}) {
       head || null,
       h('div', { class: 'score-cell' }, inp,
         // จอแคบเหลือแค่ "/10" — เดิมซ่อนทั้งก้อน คะแนนเต็มเห็นแค่บนหัวที่โดนตัดเป็น "…"
-        h('span', { class: 'score-max', title: mark === null ? null : `ผ่านที่ ${mark}` },
-          '/' + col.max, mark !== null && h('span', { class: 'score-pass' }, ` · ผ่าน ${mark}`)))),
+        h('div', { class: 'score-side' },
+          h('span', { class: 'score-max', title: mark === null ? null : `ผ่านที่ ${mark}` },
+            '/' + col.max, mark !== null && h('span', { class: 'score-pass' }, ` · ผ่าน ${mark}`)),
+          sgs && h('span', { class: 'score-sgs', title: sgsNote(col) }, 'SGS ', h('b', { 'data-sgs': String(s.sid) }, '—'))))),
     group,
     errEl
   );
@@ -694,6 +729,7 @@ function gradeScreen(col) {
   const find = findBox(rows);
   students.forEach((s, i) => {
     rows.push(scoreRow(col, s, {
+      sgs: true,
       head: [h('div', { class: 'stu-no' }, s.no), h('div', { class: 'work-name' }, s.name || '—')],
       nextInput: () => {
         /* กำลังค้นหาอยู่ = ครูหยิบกระดาษทีละแผ่นแบบไม่เรียงเลขที่
@@ -710,7 +746,7 @@ function gradeScreen(col) {
   const nBlank = blankSids(col).length;
   const siblings = columnsIn(curBucket().id);
 
-  return h('div', { class: 'page' },
+  const page = h('div', { class: 'page' },
 
     // ── ถัง (PC) — ดีไซน์วางไว้แถวบนสุด ──
     h('div', { class: 'pc-only-block' }, bucketBar()),
@@ -752,6 +788,7 @@ function gradeScreen(col) {
     ),
 
     find.el,
+    h('div', { class: 'sgs-note' }, sgsNote(col)),
     h('div', { class: 'kbd-hint pc-only-block' },
       h('kbd', null, 'Enter'), ' ช่องถัดไป · ', h('kbd', null, 'Shift'), '+', h('kbd', null, 'Enter'), ' ย้อน · ',
       h('kbd', null, '/'), ' ไปที่เลขที่ · ', h('kbd', null, 'Ctrl'), '+', h('kbd', null, 'Z'), ' เลิกทำ'),
@@ -760,7 +797,7 @@ function gradeScreen(col) {
     h('div', { class: 'work-list' + (isExam(col) ? '' : ' st2') },
       h('div', { class: 'work-thead' },
         h('div', null, 'เลขที่'), h('div', null, 'ชื่อ-นามสกุล'),
-        h('div', null, isExam(col) ? 'สถานะการสอบ' : 'สถานะการส่ง'), h('div', null, 'คะแนน')),
+        h('div', null, isExam(col) ? 'สถานะการสอบ' : 'สถานะการส่ง'), h('div', null, 'คะแนนดิบ · SGS')),
       rows),
 
     // ── ท้ายรายชื่อ (มือถือ): กรอกคนที่ไม่ปกติไล่ลงมาจนสุด แล้วเติมที่เหลือทีเดียว ──
@@ -771,6 +808,8 @@ function gradeScreen(col) {
         onclick: () => fillBlanks(col)
       }, withIcon('check', h('span', { 'data-fill': '' }, fillLabel(col, nBlank)))))
   );
+  fillSgs(page);
+  return page;
 }
 
 /**
@@ -831,18 +870,12 @@ function studentScreen(col) {
   const b = curBucket();
   const S = settings();
 
-  // สรุปของถังนี้เฉพาะคนนี้ — คิดคะแนนกติกาเดียวกับ computeClass (งานที่เริ่มตรวจแล้ว ช่องว่าง = ไม่ส่ง)
-  const mb = blankMissCols(cls);
-  let got = 0, max = 0, done = 0;
+  // นับเหมือน tally(): งานส่ง = ส่ง/ช้า · ข้อสอบ = เข้าสอบ
+  let done = 0;
   for (const c of cols) {
-    const w = parseWork(effectiveRaw(getCell(c.key, s.sid), mb[c.key]));
-    // นับเหมือน tally(): งานส่ง = ส่ง/ช้า · ข้อสอบ = เข้าสอบ
-    if (w.status === 'ok' || (w.status === 'late' && !isExam(c))) done++;
-    if (w.status === 'none') { if (S.ungraded === 'zero') max += c.max; continue; }
-    max += c.max;
-    if (w.status !== 'miss') got += w.score;
+    const st = parseWork(getCell(c.key, s.sid)).status;
+    if (st === 'ok' || (st === 'late' && !isExam(c))) done++;
   }
-  const bucketScore = max > 0 ? Math.round((S.weight[curBucket().id] * got / max) * 100) / 100 : null;
 
   const rows = [];
   cols.forEach((c, i) => {
@@ -865,7 +898,7 @@ function studentScreen(col) {
 
   const step = (d) => { ui.si = Math.min(cls.students.length - 1, Math.max(0, ui.si + d)); emit(); };
 
-  return h('div', { class: 'page' },
+  const page = h('div', { class: 'page' },
 
     h('div', { class: 'pc-only-block' }, bucketBar()),
 
@@ -909,9 +942,8 @@ function studentScreen(col) {
         h('div', { style: { fontSize: 'var(--fs-xs)', color: 'var(--ink-3)', marginTop: '1px' } },
           `${words(col).done} ${done} จาก ${cols.length} ชิ้น`)),
       h('div', { style: { textAlign: 'right' } },
-        h('div', { class: 'tnum', style: { fontSize: 'var(--fs-xl)', fontWeight: '700' } },
-          bucketScore === null ? '—' : nf(bucketScore)),
-        h('div', { style: { fontSize: 'var(--fs-xs)', color: 'var(--ink-2)' } }, '/' + S.weight[curBucket().id]))),
+        h('div', { class: 'tnum', 'data-sgs': String(s.sid), style: { fontSize: 'var(--fs-xl)', fontWeight: '700' } }, '—'),
+        h('div', { style: { fontSize: 'var(--fs-xs)', color: 'var(--ink-2)' } }, 'SGS เต็ม ' + S.weight[b.id]))),
 
     h('div', { class: 'work-list by-student' + (isExam(col) ? '' : ' st2') }, rows),
 
@@ -925,6 +957,8 @@ function studentScreen(col) {
         ? `คนถัดไป · ${cls.students[ui.si + 1].name || ''} ›`
         : 'คนสุดท้ายแล้ว'))
   );
+  fillSgs(page);
+  return page;
 }
 
 /** แถบสัดส่วน ส่ง/ช้า/ไม่ส่ง — ที่เหลือคือยังไม่ตรวจ (พื้นหลังราง) */
@@ -966,6 +1000,7 @@ function progressText(col) {
 
 /** อัปเดตตัวเลขทุกจุดหลังกดหนึ่งครั้ง แทนการวาดรายชื่อทั้งห้องใหม่ */
 function refreshProgress(col) {
+  fillSgs(document);
   const t = tally(col);
   const el = document.getElementById('grade-progress');
   if (el) el.textContent = progressText(col);
@@ -1020,6 +1055,26 @@ function openItemForm(edit) {
     placeholder: 'เว้นว่าง = ไม่ตรวจ'
   });
 
+  /* คำอธิบายเปลี่ยนตามเลขที่พิมพ์ — เห็นก่อนบันทึกว่าคะแนนดิบเท่านี้คิดเป็น SGS เท่าไหร่ */
+  const w = Number(settings().weight[b.id]) || 0;
+  const nf2 = (v) => nf(Math.round(v * 100) / 100);
+  const others = columnsIn(b.id).filter(c => !edit || c.key !== edit.key).length;
+  const graded = edit ? tally(edit).done : 0;
+  const maxHint = h('div', { class: 'hint' }), passHintEl = h('div', { class: 'hint' });
+  const hints = () => {
+    const m = Number(max.value) || 0, p = Number(pass.value) || 0;
+    const half = Math.floor(m / 2);
+    maxHint.textContent = (!(m > 0) ? 'ใส่คะแนนเต็มของข้อสอบหรือใบงานจริง'
+      : others ? `ใส่คะแนนเต็มจริงของชิ้นนี้ · ระบบรวมทุกรายการในช่องนี้ แล้วคิดเป็น SGS เต็ม ${w} ให้เอง`
+      : m === w ? `เต็ม ${m} เท่ากับ SGS · กรอกคะแนนที่ได้ลงไปตรง ๆ`
+      : `กรอกคะแนนดิบเต็ม ${m} · ระบบคิดเป็น SGS เต็ม ${w} ให้เอง เช่น ได้ ${half} = SGS ${nf2(half / m * w)}`)
+      + (graded && m > 0 && m !== edit.max
+        ? ` · กรอกไว้แล้ว ${graded} คน: คะแนนดิบไม่เปลี่ยน แต่ SGS จะคิดใหม่จากเต็ม ${m}` : '');
+    passHintEl.textContent = (p > 0 && m > 0 ? `${nf2(p)} จาก ${m} = ${nf2(p / m * 100)}% · ` : '') + passHint(m);
+  };
+  max.oninput = hints; pass.oninput = hints;
+  hints();
+
   // เพิ่มลงห้องอื่นด้วย — เฉพาะตอนเพิ่มใหม่ (แก้ไขยังทำทีละห้องเหมือนเดิม)
   const rooms = edit ? null : roomPicker(() => {
     const n = rooms.picked().length + 1;
@@ -1059,11 +1114,8 @@ function openItemForm(edit) {
       h('div', { class: 'field' }, h('label', null, 'ชื่อรายการ *'), label),
       h('div', { class: 'field' }, h('label', null, exam ? 'รายละเอียดการสอบ' : 'รายละเอียดงาน'), desc,
         h('div', { class: 'hint' }, 'เก็บเป็นโน้ตบนหัวคอลัมน์ในชีต เอาเมาส์ชี้ก็เห็น')),
-      h('div', { class: 'field' }, h('label', null, 'คะแนนเต็ม (คะแนนดิบ)'), max,
-        h('div', { class: 'hint' },
-          `ใส่คะแนนเต็มจริงได้เลย ระบบจะเทียบสัดส่วนเป็น ${settings().weight[curBucket().id]} คะแนนของ SGS ให้เอง`)),
-      h('div', { class: 'field' }, h('label', null, 'เกณฑ์ผ่าน (คะแนนดิบ)'), pass,
-        h('div', { class: 'hint' }, passHint(Number(max.value) || 0))),
+      h('div', { class: 'field' }, h('label', null, 'คะแนนเต็ม (คะแนนดิบ)'), max, maxHint),
+      h('div', { class: 'field' }, h('label', null, 'เกณฑ์ผ่าน (คะแนนดิบ)'), pass, passHintEl),
       rooms && rooms.el,
       save
     );

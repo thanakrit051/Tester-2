@@ -446,6 +446,10 @@
         h('div', { class: 'exam-big tnum' }, h('b', null, nf(b.score)), h('span', null, '/ ' + nf(b.max))),
         h('span', { class: 'tnum' }, 'คิดเป็น ' + pct + '%')),
       bar('exam-bar', true, b.score, Number(b.max)),
+      // คะแนนดิบคู่กับคะแนนที่คำนวณแล้ว — ครูแจ้งคะแนนดิบในห้อง นักเรียนจะได้เทียบกันออก
+      one && one.score != null && h('p', { class: 'exam-raw tnum' },
+        'คะแนนสอบ ' + nf(one.score) + ' จากเต็ม ' + nf(one.max)
+        + (Number(one.max) === Number(b.max) ? '' : ' · คิดเป็น ' + nf(b.score) + ' จาก ' + nf(b.max))),
       one ? ((one.retake || one.passed != null) && h('div', null, retakeTag(one), passTag(one)))
         : items.length > 1 && h('div', { class: 'rows' }, items.map(examRow)));
   }

@@ -520,7 +520,12 @@ select {
 /* ต่ำกว่าเกณฑ์ผ่าน — ต้องเห็นต่างจาก .filled ชัด ๆ ตั้งแต่ตอนกรอก
    ใช้พื้นหลังด้วย ไม่ใช่แค่ขอบ เพราะช่องนี้เล็กมากบนมือถือ */
 .score-inp.below  { border-color: var(--red); color: var(--red); background: var(--red-soft); }
+.score-side { min-width: 66px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap; line-height: 1.35; }
 .score-max { font-size: var(--fs-xs); color: var(--ink-3); }
+/* คะแนนที่คำนวณแล้ว — อยู่ข้างคะแนนดิบเสมอ ครูเห็นสองเลขคู่กันทุกหน้ากรอก */
+.score-sgs { font-size: var(--fs-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.score-sgs b { font-size: var(--fs-sm); color: var(--ink); }
+.sgs-note { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; margin: 8px 4px; }
 .miss-btn {
   width: 34px; height: 34px; border-radius: var(--r-1); font-size: var(--fs-base); font-weight: 700;
   background: var(--surface-2); color: var(--ink-3);
@@ -1030,13 +1035,12 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
 @media (min-width: 900px) {
   .work-list { background: var(--surface); border-radius: var(--r-2); overflow: hidden; box-shadow: var(--sh-1); }
   .work-list .work-thead {
-    display: grid; grid-template-columns: 44px 1fr 260px 96px; gap: 12px;
+    display: grid; grid-template-columns: 44px 1fr 260px 150px; gap: 12px;
     padding: 10px 16px; background: var(--surface-2);
     font-size: var(--fs-xs); color: var(--ink-2); font-weight: 600;
   }
-  .work-list .work-thead > :last-child { text-align: right; }
   .work-list .work-row {
-    display: grid; grid-template-columns: 44px 1fr 260px 96px; gap: 12px;
+    display: grid; grid-template-columns: 44px 1fr 260px 150px; gap: 12px;
     align-items: center; padding: 8px 16px; margin: 0;
     border-radius: 0; border-top: 1px solid var(--line);
   }
@@ -1044,7 +1048,7 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
   .work-row > .work-head { display: contents; }
   .work-row > .work-head > .stu-no    { grid-column: 1; grid-row: 1; }
   .work-row > .work-head > .work-name { grid-column: 2; grid-row: 1; }
-  .work-row > .work-head > .score-cell{ grid-column: 4; grid-row: 1; justify-content: flex-end; }
+  .work-row > .work-head > .score-cell{ grid-column: 4; grid-row: 1; justify-content: flex-start; }
   .work-row > .st-group               { grid-column: 3; grid-row: 1; }
 }
 
@@ -1077,11 +1081,13 @@ table.grid td.total { background: var(--accent-soft) !important; font-weight: 70
   .work-list.st2 .work-row .st-btn      { flex: none; width: 44px; padding: 0; font-size: var(--fs-sm); }
   .work-list.st2 .work-row .score-inp   { width: 52px; }
   .work-list.st2 .work-row .score-max   { display: none; }
+  .work-list.st2 .work-row .score-cell  { flex-direction: column; gap: 2px; }
+  .work-list.st2 .work-row .score-side  { min-width: 0; }
 }
 @media (min-width: 900px) {
   .work-list.st2 .work-thead,
-  .work-list.st2 .work-row              { grid-template-columns: 44px 1fr 190px 96px; }
-  .work-list.st2.by-student .work-row   { grid-template-columns: 1fr 190px 96px; }
+  .work-list.st2 .work-row              { grid-template-columns: 44px 1fr 190px 150px; }
+  .work-list.st2.by-student .work-row   { grid-template-columns: 1fr 190px 150px; }
 }
 
 /* ── สรุป SGS ─────────────────────────────────────────────── */
@@ -1408,7 +1414,7 @@ table.grid td.total { background: var(--accent-soft) !important; color: var(--in
 
 /* โหมดรายคน: คอลัมน์แรกเป็นชื่องาน ไม่ใช่เลขที่ จึงต้องกว้างกว่า */
 @media (min-width: 900px) {
-  .work-list.by-student .work-row { grid-template-columns: 1fr 260px 96px; }
+  .work-list.by-student .work-row { grid-template-columns: 1fr 260px 150px; }
   .work-list.by-student .work-row > .work-head > *:first-child { grid-column: 1; grid-row: 1; }
   .work-list.by-student .work-row > .work-head > .score-cell    { grid-column: 3; grid-row: 1; }
   .work-list.by-student .work-row > .st-group                   { grid-column: 2; grid-row: 1; }
@@ -2341,6 +2347,7 @@ kbd {
 .exam-big { flex: 1; display: flex; align-items: baseline; gap: 4px; }
 .exam-big b { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1.5px; color: var(--lime); }
 .exam-big span { font-size: var(--fs-base); font-weight: 600; color: var(--bar-ink-2); }
+.exam .exam-raw { margin: 0; font-size: var(--fs-sm); color: var(--bar-ink-2); }
 .exam-bar { height: 8px; border-radius: 4px; background: var(--bar-3); overflow: hidden; }
 .exam-bar i { display: block; height: 100%; border-radius: 4px; background: var(--lime); }
 .exam .pass-tag { margin-top: 0; }
@@ -2612,7 +2619,7 @@ button.todo-item:hover { background: var(--surface-2); }
 <div id="boot" class="boot">
   <div class="boot-mark">A<span>✓</span></div>
   <div class="boot-title">ผลการเรียนของฉัน</div>
-  <div class="boot-ver">v3.24.3</div>
+  <div class="boot-ver">v3.25.0</div>
   <div class="boot-spin"></div>
 </div>
 
@@ -2631,7 +2638,7 @@ window.fetch=function(){
     {label:'ใบงานที่ 3',desc:'',kind:'WORK',exam:false,phase:1,bucket:'work1',max:10,status:'late',score:8},
     {label:'สอบเก็บคะแนน ครั้งที่ 1',desc:'',kind:'QUIZ',exam:true,phase:1,bucket:'quiz1',max:10,status:'ok',score:9},
     {label:'สอบเก็บคะแนน ครั้งที่ 2',desc:'',kind:'QUIZ',exam:true,phase:1,bucket:'quiz1',max:10,status:'ok',score:8.5},
-    {label:'สอบกลางภาค',desc:'',kind:'MID',exam:true,phase:1,bucket:'mid',max:20,status:'ok',score:17},
+    {label:'สอบกลางภาค',desc:'',kind:'MID',exam:true,phase:1,bucket:'mid',max:30,status:'ok',score:25.5},
     {label:'สอบปลายภาค',desc:'',kind:'FIN',exam:true,phase:2,bucket:'fin',max:30,status:'none',score:null}
   ];
   var buckets=[
@@ -3113,6 +3120,10 @@ window.fetch=function(){
         h('div', { class: 'exam-big tnum' }, h('b', null, nf(b.score)), h('span', null, '/ ' + nf(b.max))),
         h('span', { class: 'tnum' }, 'คิดเป็น ' + pct + '%')),
       bar('exam-bar', true, b.score, Number(b.max)),
+      // คะแนนดิบคู่กับคะแนนที่คำนวณแล้ว — ครูแจ้งคะแนนดิบในห้อง นักเรียนจะได้เทียบกันออก
+      one && one.score != null && h('p', { class: 'exam-raw tnum' },
+        'คะแนนสอบ ' + nf(one.score) + ' จากเต็ม ' + nf(one.max)
+        + (Number(one.max) === Number(b.max) ? '' : ' · คิดเป็น ' + nf(b.score) + ' จาก ' + nf(b.max))),
       one ? ((one.retake || one.passed != null) && h('div', null, retakeTag(one), passTag(one)))
         : items.length > 1 && h('div', { class: 'rows' }, items.map(examRow)));
   }

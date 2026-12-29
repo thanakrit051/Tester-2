@@ -10,7 +10,7 @@ window.fetch=function(){
     {label:'ใบงานที่ 3',desc:'',kind:'WORK',exam:false,phase:1,bucket:'work1',max:10,status:'late',score:8},
     {label:'สอบเก็บคะแนน ครั้งที่ 1',desc:'',kind:'QUIZ',exam:true,phase:1,bucket:'quiz1',max:10,status:'ok',score:9},
     {label:'สอบเก็บคะแนน ครั้งที่ 2',desc:'',kind:'QUIZ',exam:true,phase:1,bucket:'quiz1',max:10,status:'ok',score:8.5},
-    {label:'สอบกลางภาค',desc:'',kind:'MID',exam:true,phase:1,bucket:'mid',max:20,status:'ok',score:17},
+    {label:'สอบกลางภาค',desc:'',kind:'MID',exam:true,phase:1,bucket:'mid',max:30,status:'ok',score:25.5},
     {label:'สอบปลายภาค',desc:'',kind:'FIN',exam:true,phase:2,bucket:'fin',max:30,status:'none',score:null}
   ];
   var buckets=[
