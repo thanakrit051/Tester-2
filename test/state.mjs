@@ -326,4 +326,49 @@ release();
 await opening3;
 ok(state.cls.students[0].sid === '009', 'แก้รายชื่อระหว่างโหลดค้าง: ของเก่าทับรายชื่อใหม่');
 
+// ── 8. ข้อมูลมาถึงตอนครูกำลังพิมพ์ ต้องไม่วาดทับช่องนั้น ──
+const S = await import('../js/state.js');
+let draws = 0;
+S.subscribe(() => { draws++; });
+let committedTo = null;
+const box = { tagName: 'INPUT', type: 'text', blur() { committedTo = state.classId; globalThis.document.activeElement = null; } };
+globalThis.document = { activeElement: null, getElementById: () => ({ contains: () => true }) };
+
+state.classId = 'C1'; state.cls = clsOf({});
+reply = clsOf({ 'ATT|1|A1': { '001': 'ม' } });
+waitForTest = new Promise((r) => { release = r; });
+const opening8 = loadClass('C1');
+globalThis.document.activeElement = box;          // รายชื่อขึ้นแล้ว ครูเริ่มพิมพ์
+draws = 0;
+release();
+await opening8;
+ok(draws === 0, 'ข้อมูลจากชีตมาถึงแล้ววาดทับช่องที่กำลังพิมพ์');
+ok(globalThis.document.activeElement === box, 'ข้อมูลจากชีตมาถึงแล้วโฟกัสหลุดจากช่องที่กำลังพิมพ์');
+ok(state.cls.values['ATT|1|A1']['001'] === 'ม', 'พักการวาดแล้วข้อมูลใหม่ต้องเข้า state ตามปกติ');
+
+// ครูกดเปลี่ยนห้องเองทั้งที่ยังพิมพ์ค้าง → บันทึกลงห้องเดิมก่อน แล้ววาดทันที
+waitForTest = null;
+const opening9 = loadClass('C2');
+ok(committedTo === 'C1', 'ค่าที่พิมพ์ค้างต้องถูกบันทึกก่อนเปลี่ยนห้อง');
+ok(draws > 0, 'ครูกดเปลี่ยนห้องเองแล้วหน้าจอไม่ขยับ');
+await opening9;
+delete globalThis.document;
+
+// ── 9. โหลดเผื่อครบทุกห้อง ไม่ใช่แค่ 4 ห้องแรก ─────────────
+api.cache.clearAll(); api.queue.clear();
+const ids9 = Array.from({ length: 10 }, (_, i) => 'P' + i);
+api.lastClass.set('P0'); state.classId = '';
+const plainFetch = globalThis.fetch;
+globalThis.fetch = async (url, opt) => {
+  const q = JSON.parse(opt.body);
+  const one = (o) => ({ ok: true, data: o.action === 'bootstrap'
+    ? { config: {}, classes: ids9.map(classId => ({ classId })) }
+    : { ...clsOf({}), meta: { classId: o.payload.classId } } });
+  return { text: async () => JSON.stringify({ ok: true, data: { results: q.payload.ops.map(one) } }) };
+};
+await S.bootAll();
+await new Promise(r => setTimeout(r, 50));
+for (const id of ids9) ok(api.cache.get('class.' + id)?.meta.classId === id, 'ไม่ได้โหลดเผื่อห้อง ' + id);
+globalThis.fetch = plainFetch;
+
 console.log(`✅ การโหลดห้องเรียนผ่านครบ (${pass} ข้อ)`);

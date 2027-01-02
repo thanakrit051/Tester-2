@@ -2,7 +2,7 @@
 
 import { h, mount, toast, closeTopModal, copyText } from './dom.js';
 import * as api from './api.js';
-import { state, subscribe, bootAll, sync, isSyncing, savedAt, go, pushView, routeNow, undoLastEdit, emit } from './state.js';
+import { state, subscribe, bootAll, sync, isSyncing, savedAt, go, pushView, routeNow, undoLastEdit, emit, emitBg } from './state.js';
 import { auth, restoreSession } from './auth.js';
 import { icon } from './icons.js';
 import { applyTheme, watchSystemTheme } from './theme.js';
@@ -561,7 +561,12 @@ window.addEventListener('online', refreshSaveState);
 window.addEventListener('offline', refreshSaveState);
 try { refreshSaveState(); } catch (e) {}   // ค้างส่งจากรอบก่อน (ปิดแอปตอนออฟไลน์) ต้องเห็นตั้งแต่เปิด
 window.addEventListener('ac:busy', refreshNetBar);
-auth.onChange(safeRender);
+// บัตรผ่านต่ออายุเองเบื้องหลัง ต้องไม่วาดทับช่องที่พิมพ์อยู่ · เข้า/ออกจากระบบจริงต้องเปลี่ยนหน้าทันที
+let wasReady = api.conn.ready;
+auth.onChange(() => {
+  const now = api.conn.ready;
+  if (now !== wasReady) { wasReady = now; emit(); } else emitBg();
+});
 
 // รับลิงก์ย้ายเครื่อง (#c=...) ก่อนอย่างอื่น
 try { api.conn.applyTransferFromHash(); } catch (e) {}

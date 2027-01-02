@@ -4,7 +4,7 @@ import { h, modal, toast, confirmBox, nf, matchStudent } from '../dom.js';
 import { icon, withIcon } from '../icons.js';
 import { openCopyList } from './chase.js';
 import { undoAction, classSelect, loadingPage } from './common.js';
-import { state, emit, loadClass, ensureColumn, setCells, getCell, deleteColumn, updateColumn, settings, addColumnToMany } from '../state.js';
+import { state, emit, emitBg, loadClass, ensureColumn, setCells, getCell, deleteColumn, updateColumn, settings, addColumnToMany } from '../state.js';
 import { BUCKETS, NOT_SUBMITTED, RETAKE_KINDS, parseWork, formatWork, formatRetake, passMarkOf, passOf, computeClass } from '../score.js';
 import { serverInfo } from '../api.js';
 import { serverSupports } from '../version.js';
@@ -931,7 +931,7 @@ function studentScreen(col) {
           // คอลัมน์ของห้องเดิมใช้กับห้องใหม่ไม่ได้ ต้องชี้ไปชิ้นแรกของถังเดิมในห้องใหม่
           const first = columnsIn(curBucket().id)[0];
           ui.open = first ? first.key : null;
-          emit();
+          emitBg();   // รอชีตมาแล้ว ครูอาจกำลังพิมพ์อยู่
         })),
 
       h('label', { class: 'pickbox grow' },

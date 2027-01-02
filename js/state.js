@@ -31,6 +31,7 @@ export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
  * ทั้งที่ค่าลงคิวเรียบร้อยแล้ว
  */
 function emitNow() {
+  bgPending = false;
   subs.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 }
 
@@ -57,6 +58,7 @@ function emitNow() {
  */
 const PICKER_TYPES = ['date', 'time', 'datetime-local', 'month', 'week'];
 let pending = false;
+let bgPending = false;      // มีการวาดเบื้องหลังที่รอครูพิมพ์เสร็จ (ดู emitBg)
 
 /** ปฏิทิน/นาฬิกาของเครื่องกางอยู่ไหม */
 const pickerOpen = () => {
@@ -78,7 +80,52 @@ export function emit() {
     return;
   }
   pending = false;
+  commitTyping();
   emitNow();
+}
+
+/* ── ข้อมูลมาถึงตอนครูกำลังพิมพ์ ──────────────────────────────
+ *
+ * เปลี่ยนห้องแล้วรายชื่อขึ้นทันทีจากแคช ครูจึงเริ่มกรอกได้เลย แต่ชีตตอบกลับอีก 3–10 วินาที
+ * ถัดมา เดิมพอคำตอบมาถึงก็วาดใหม่ทั้งหน้า ทับช่องที่พิมพ์ค้างอยู่
+ *   · Chrome ยิง change ตอนช่องถูกถอด ค่าจึงลงชีต แต่บนจอกลับว่าง
+ *   · เบราว์เซอร์ที่ไม่ยิงให้ = เลขหายจริง
+ *
+ * การวาดที่ครูไม่ได้สั่ง (ข้อมูลจากชีต · สถานะเน็ต) จึงใช้ emitBg() ซึ่งรอให้ออกจากช่องก่อน
+ * ส่วนที่ครูกดเองยังใช้ emit() วาดทันทีเหมือนเดิม โฟกัสค้างแค่ไหนแอปก็ไม่หยุดตอบสนอง
+ */
+const NOT_TYPING = ['checkbox', 'radio', 'button', 'submit', 'range', 'file', 'color'];
+
+/** ช่องที่กำลังพิมพ์อยู่ในหน้าแอป (ไม่นับกล่อง modal เพราะการวาดหน้าไม่แตะ) */
+function typingEl() {
+  try {
+    const el = document.activeElement;
+    if (!el || !(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !NOT_TYPING.includes(el.type)))) return null;
+    const app = document.getElementById('app');
+    return app && app.contains(el) ? el : null;
+  } catch (e) { return null; }
+}
+
+/**
+ * ให้ช่องที่พิมพ์ค้างอยู่บันทึกตัวเองก่อนหน้าจอถูกเปลี่ยน (blur ทำให้เบราว์เซอร์ยิง change)
+ * ต้องเรียกก่อนเปลี่ยน state.classId ด้วย ไม่งั้นคะแนนของห้องเดิมจะไปลงห้องใหม่
+ */
+function commitTyping() {
+  const el = typingEl();
+  if (el) { try { el.blur(); } catch (e) {} }
+}
+
+/** วาดใหม่เพราะข้อมูลเบื้องหลังเปลี่ยน — ถ้าครูพิมพ์อยู่ รอจนออกจากช่อง */
+export function emitBg() {
+  if (typingEl()) { bgPending = true; return; }
+  emit();
+}
+
+/* นิ้วยังแตะค้างอยู่ห้ามวาด — ปุ่มใต้นิ้วจะถูกแทนที่ก่อนเกิด click แล้วกดไม่ติด */
+let pointerAt = 0;
+const pointerHeld = () => pointerAt && Date.now() - pointerAt < 3000;
+function flushBg() {
+  if (bgPending && !pointerHeld() && !typingEl()) emit();
 }
 
 /** ปฏิทินปิดแล้ว — ถ้ามีการวาดที่พักไว้ ค่อยทำตอนนี้ */
@@ -94,6 +141,13 @@ try {
   document.addEventListener('keydown', flushPending, true);
   document.addEventListener('visibilitychange', flushPending);
 
+  const soon = () => setTimeout(flushBg, 250);
+  document.addEventListener('focusout', soon, true);
+  document.addEventListener('pointerdown', () => { pointerAt = Date.now(); }, true);
+  for (const ev of ['pointerup', 'pointercancel']) {
+    document.addEventListener(ev, () => { pointerAt = 0; soon(); }, true);
+  }
+
   // ตาข่ายชั้นสุดท้าย — เผื่อปฏิทินปิดไปโดยไม่ยิง event ที่เราดักไว้
   // (บางเบราว์เซอร์บนมือถือทำแบบนั้น) เช็คเบา ๆ วินาทีละครั้ง
   //
@@ -101,6 +155,7 @@ try {
   // เพราะถ้าโฟกัสค้างอยู่ในช่องด้วยเหตุอะไรก็ตาม แอปจะหยุดอัปเดตไปเรื่อย ๆ
   // ซึ่งแย่กว่าปฏิทินถูกปิดมาก — 8 วินาทีนานพอสำหรับการเลือกวันตามปกติ
   setInterval(() => {
+    flushBg();
     if (!pending) return;
     if (!pickerOpen() || Date.now() - pendingSince > 8000) { pending = false; emitNow(); }
   }, 1000);
@@ -153,6 +208,7 @@ export const routeNow = { view: '', sub: '', deep: false };
  */
 export function go(view, opts = {}) {
   if (state.view === view) return;
+  commitTyping();
   const prev = state.view;
   state.view = view;
   if (!opts.silent) {
@@ -233,7 +289,7 @@ export async function bootAll() {
     res = await api.call('batch', { ops });
   } catch (e) {
     state.classesError = e instanceof api.OfflineError ? 'ต่อเน็ตไม่ได้' : e.message;
-    emit();
+    emitBg();
     if (!(e instanceof api.OfflineError)) toast(e.message, 'err');
     if (e instanceof api.ApiError && e.code === 'AUTH') throw e;
     return;
@@ -264,7 +320,7 @@ export async function bootAll() {
       api.cache.set('class.' + want, state.cls);
     }
   }
-  emit();
+  emitBg();
 
   // รายชื่อห้องโหลดไม่ขึ้น → ห้ามสรุปว่าห้องที่จำไว้ "ถูกลบไปแล้ว" แล้วสลับห้องให้เอง
   if (!(boot && boot.ok)) return;
@@ -280,7 +336,7 @@ export async function bootAll() {
   prefetchClasses();   // โหลดห้องที่เหลือเผื่อไว้เบื้องหลัง — ไม่ต้องรอ
 }
 
-/* โหลดเผื่อได้ไม่เกินกี่ห้อง และยอมให้แคชกินพื้นที่เพิ่มได้เท่าไร
+/* โหลดเผื่อครบทุกห้อง ขอรอบละกี่ห้อง และยอมให้แคชกินพื้นที่เพิ่มได้เท่าไร
  *
  * localStorage มีราว 5 MB ต่อโดเมน และ "คิวงานที่รอส่งขึ้นชีต" ต้องมีที่อยู่เสมอ
  * ถ้าแคชกินจนเต็ม storage.js จะถอยไปเก็บในหน่วยความจำแทน ซึ่งแปลว่า
@@ -302,35 +358,41 @@ async function prefetchClasses() {
 
   const ids = state.classes
     .map(c => c.classId)
-    .filter(id => id && id !== state.classId && !api.cache.get('class.' + id))
-    .slice(0, PREFETCH_CLASSES);
-  if (!ids.length) return;
+    .filter(id => id && id !== state.classId && !api.cache.get('class.' + id));
 
-  let res;
-  const read = startRead();
-  try {
-    res = await api.call('batch', {
-      ops: ids.map(id => ({ action: 'getClass', payload: { classId: id } }))
-    }, { quiet: true });
-  } catch (e) {
-    return;   // เป็นแค่การโหลดเผื่อ ล้มก็เงียบไป ครูไม่ต้องรับรู้
-  }
-
+  // ทีละรอบ ไม่ขอทุกห้องรวดเดียว — คำตอบก้อนใหญ่เกินจะช้าและล้มทั้งก้อน
   let used = 0;
-  (res.results || []).forEach((r, i) => {
-    if (!r || !r.ok || !r.data || !api.storagePersistent()) return;
-    // ระหว่างรอ ครูเปิดห้องนี้ไปแล้ว — ในแคชคือของที่ใหม่กว่า อาจมีค่าที่เพิ่งลงอยู่ด้วย
-    if (ids[i] === state.classId || api.cache.get('class.' + ids[i])) return;
-    // ห้องอื่นก็มีงานค้างคิวได้ (ครูกรอกห้องนี้แล้วสลับไปห้องอื่นก่อนคิวส่งเสร็จ)
-    // ถ้าเก็บของดิบลงแคช พอสลับกลับมาจะเห็นของเก่าจนกว่าคิวจะส่งสำเร็จ
-    const cls = withPending(normalizeClass(r.data), ids[i], read.acked);
-    used += JSON.stringify(cls).length;
-    if (used > PREFETCH_BYTES) return;
-    api.cache.set('class.' + ids[i], cls);
-  });
+  for (let i = 0; i < ids.length; i += PREFETCH_CLASSES) {
+    const part = ids.slice(i, i + PREFETCH_CLASSES);
+    let res;
+    const read = startRead();
+    try {
+      res = await api.call('batch', {
+        ops: part.map(id => ({ action: 'getClass', payload: { classId: id } }))
+      }, { quiet: true });
+    } catch (e) {
+      return;   // เป็นแค่การโหลดเผื่อ ล้มก็เงียบไป ครูไม่ต้องรับรู้
+    }
+
+    const list = res.results || [];
+    for (let k = 0; k < part.length; k++) {
+      const r = list[k], id = part[k];
+      if (!api.storagePersistent()) return;
+      if (!r || !r.ok || !r.data) continue;
+      // ระหว่างรอ ครูเปิดห้องนี้ไปแล้ว — ในแคชคือของที่ใหม่กว่า อาจมีค่าที่เพิ่งลงอยู่ด้วย
+      if (id === state.classId || api.cache.get('class.' + id)) continue;
+      // ห้องอื่นก็มีงานค้างคิวได้ (ครูกรอกห้องนี้แล้วสลับไปห้องอื่นก่อนคิวส่งเสร็จ)
+      // ถ้าเก็บของดิบลงแคช พอสลับกลับมาจะเห็นของเก่าจนกว่าคิวจะส่งสำเร็จ
+      const cls = withPending(normalizeClass(r.data), id, read.acked);
+      used += JSON.stringify(cls).length;
+      if (used > PREFETCH_BYTES) return;
+      api.cache.set('class.' + id, cls);
+    }
+  }
 }
 
 export async function loadClass(classId, { force = false } = {}) {
+  commitTyping();   // ก่อนเปลี่ยนห้อง — ค่าที่พิมพ์ค้างต้องลงห้องเดิม
   if (!classId) { state.cls = null; state.classId = ''; emit(); return; }
   state.classId = classId;
   api.lastClass.set(classId);
@@ -363,7 +425,7 @@ export async function loadClass(classId, { force = false } = {}) {
     if (!(e instanceof api.OfflineError)) toast(e.message, 'err');
   } finally {
     if (state.classId === classId) state.loadingClass = '';
-    emit();
+    emitBg();
   }
 }
 
@@ -411,13 +473,13 @@ export async function refreshClass({ force = false, maxAge = 0, loud = false } =
     state.stale = false;
     api.cache.set('class.' + classId, state.cls);
     // ไม่เปลี่ยนก็ไม่ต้องวาดใหม่ (กันเคอร์เซอร์เด้งหน้ากรอก) — ยกเว้นหน้าอ่านสรุปที่โชว์เวลาอัปเดต
-    if (changed || loud || READ_VIEWS.includes(state.view)) emit();
+    if (changed || loud || READ_VIEWS.includes(state.view)) emitBg();
     if (loud) toast(changed ? 'อัปเดตเป็นข้อมูลล่าสุดจากชีตแล้ว' : 'ข้อมูลตรงกับชีตแล้ว', 'ok');
   } catch (e) {
     if (loud && !(e instanceof api.OfflineError)) toast(e.message, 'err');
   } finally {
     if (refreshing === classId) refreshing = '';
-    if (loud && state.loadingClass === classId) { state.loadingClass = ''; emit(); }
+    if (loud && state.loadingClass === classId) { state.loadingClass = ''; emitBg(); }
   }
 }
 
@@ -919,14 +981,14 @@ export function saveConfig(entries, { quiet = false } = {}) {
     state.config = cfg;
     const boot = api.cache.get('bootstrap') || {};
     api.cache.set('bootstrap', { ...boot, config: cfg });
-    if (!quiet) emit();
+    if (!quiet) emitBg();
   });
   configChain = run.catch(() => {});
   return run;
 }
 
 // ซิงค์อัตโนมัติเมื่อกลับมาออนไลน์
-api.net.onChange(() => { if (navigator.onLine) sync(); emit(); });
+api.net.onChange(() => { if (navigator.onLine) sync(); emitBg(); });
 
 /* กลับมาที่แอปหลังพับไว้ → ส่งของค้างก่อน แล้วค่อยดึงห้องที่เปิดอยู่ใหม่ถ้าของบนจอเก่าแล้ว
  * ข้ามการดึงถ้าครูคาเคอร์เซอร์อยู่ในช่องกรอก — วาดใหม่ตอนนั้นแป้นพิมพ์จะหุบใส่ */
